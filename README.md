@@ -53,7 +53,7 @@ Les états et les soldes sont calculés à partir des mouvements ; les consommat
 
 ## Prochaines étapes
 
-Configurer Google Identity et Drive avec une autorisation limitée et une gestion sûre des conflits multi-appareils ; couvrir les scénarios de corrections rétroactives ; compléter la vérification des sauvegardes, les tests sur appareil et l'accessibilité ; puis vérifier la stratégie de mise à jour des jours fériés et tester le fonctionnement hors ligne sur les navigateurs et appareils visés avant mise en production.
+Finaliser Google Identity et Drive avec une autorisation limitée et une gestion sûre des conflits multi-appareils (les composants préparatoires non intégrés sont décrits dans [docs/SYNC_DESIGN.md](docs/SYNC_DESIGN.md)) ; couvrir les scénarios de corrections rétroactives ; compléter la vérification des sauvegardes, les tests sur appareil et l'accessibilité ; puis vérifier la stratégie de mise à jour des jours fériés et tester le fonctionnement hors ligne sur les navigateurs et appareils visés avant mise en production.
 
 ## Rapports
 

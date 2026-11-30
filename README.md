@@ -24,18 +24,19 @@ Inclus :
 - dimanche ordinaire de 12 h = 2 jours ; jour férié travaillé enregistré sans crédit de dimanche ;
 - shifts mensuels (0 à 15), crédit d'un jour par tranche de 5 et report chronologique des shifts restants ;
 - congé calendaire à jours entiers, répartition personnalisée entre deux soldes et réservation par ordre d'ancienneté ;
-- calcul annuel de 2,5 jours par mois complet terminé à partir de la date de début, soldes annuels saisis manuellement, dates d'expiration et prolongation ;
+- calcul annuel de 2,5 jours par mois complet terminé à partir de la date de début, avec possibilité de marquer les mois non travaillés, soldes annuels saisis manuellement, dates d'expiration et prolongation ;
 - rappel à l'ouverture pour les jours concernés, rattrapage facultatif des sept jours précédents, alerte de fin de validité ;
-- sauvegarde JSON manuelle avec contrôle des allocations avant remplacement ;
+- sauvegarde JSON manuelle avec contrôle des allocations avant remplacement ; récupération sans écrasement si le stockage local est illisible ;
 - modification d'un congé avec prévisualisation et recalcul des sources, ou rejet sans changer l'ancien congé.
 
 ### Limites importantes
 
 - **La connexion Google et la synchronisation/backup Google Drive ne sont pas encore implémentés.** La version actuelle est locale et ne sépare pas les données par compte. Ne pas utiliser sur un appareil partagé. Aucun OAuth client ID ni identifiant de service n'est inclus.
-- Le calcul annuel automatique suppose que tous les mois complets depuis la date de début ont été travaillés. Pour une année particulière, saisir le droit effectivement acquis dans « Congés annuels » ; ce montant remplace le calcul automatique pour l'année. Les absences et mois non travaillés ne sont pas détectés automatiquement.
+- Le calcul annuel suppose par défaut que tous les mois complets ont été travaillés. Les mois non travaillés doivent être exclus manuellement via « Mois travaillés » ; ils ne sont pas détectés automatiquement. Un droit annuel saisi manuellement remplace le calcul mensuel pour l'année concernée.
 - Les jours fériés fixes proposés sont indicatifs et **non actualisés par un service officiel**. Les jours religieux et exceptionnels doivent être saisis et vérifiés manuellement. Il ne s'agit pas d'un avis juridique.
 - L'application ne gère pas encore le PDF/Excel, la synchronisation en arrière-plan, le service worker ou une garantie de fonctionnement hors ligne après fermeture. Le manifeste seul ne constitue pas une PWA hors ligne complète.
 - Les corrections susceptibles d'affecter des congés déjà liés sont volontairement bloquées plutôt que de modifier silencieusement leur historique. Certaines règles pour des corrections rétroactives restent à préciser.
+- Les prolongations créées par les anciennes versions pouvaient figer le droit annuel calculé comme une saisie manuelle : vérifiez ces années et corrigez si nécessaire. Une ancienne version ne comprend pas les nouvelles exclusions de mois ni les nouvelles prolongations : ne pas réimporter cette sauvegarde dans une version antérieure.
 - Une date de début très ancienne au-delà de 100 ans ne déclenche pas de calcul automatique. Les dates sont interprétées selon le fuseau Africa/Tunis pour la date du jour et comme dates civiles pour les opérations.
 
 Les états et les soldes sont calculés à partir des mouvements ; les consommations conservent leurs références aux sources. Une réservation consomme les droits déjà disponibles à la date de confirmation. Les congés dont les périodes se chevauchent sont refusés.
@@ -43,16 +44,16 @@ Les états et les soldes sont calculés à partir des mouvements ; les consommat
 ## Structure
 
 - `src/domain.ts` : règles de calcul, allocations et dates.
-- `src/domain.test.ts` : tests unitaires de scénarios métier.
+- `src/domain.test.ts`, `src/storage.test.ts` et `src/app.test.tsx` : tests métier, stockage et interface (DOM simulé).
 - `src/main.tsx` et `src/style.css` : interface React.
 
 ## Prochaines étapes
 
-Configurer Google Identity et Drive avec une autorisation limitée et une gestion sûre des conflits multi-appareils ; couvrir les scénarios de corrections rétroactives ; compléter la vérification des sauvegardes, les tests d'interface et l'accessibilité ; ajouter l'édition des congés et les exports demandés ; puis vérifier la stratégie de mise à jour des jours fériés et le fonctionnement hors ligne avant mise en production.
+Configurer Google Identity et Drive avec une autorisation limitée et une gestion sûre des conflits multi-appareils ; couvrir les scénarios de corrections rétroactives ; compléter la vérification des sauvegardes, les tests sur appareil et l'accessibilité ; ajouter les exports demandés ; puis vérifier la stratégie de mise à jour des jours fériés et le fonctionnement hors ligne avant mise en production.
 
 ## APK Android de test
 
-`release/MesConges-test.apk` est un **prototype de test**, signé avec un certificat de test généré pour cette compilation, non avec une clé de production. Android 8.0 (API 26) ou plus récent est nécessaire. Il contient l'interface web et n'a pas besoin d'un serveur pour l'afficher. Aucune connexion Google ni synchronisation Drive n'est disponible dans cet APK. Les données sont locales au WebView ; effacer les données de l'application ou la désinstaller peut les supprimer. Exporter une sauvegarde JSON et vérifier qu'elle a bien été enregistrée avant toute désinstallation.
+L'APK publié dans la [préversion GitHub](https://github.com/zidinaila1968-create/Agenda/releases/tag/mes-conges-test) est un **prototype de test**, signé avec un certificat de test généré pour cette compilation, non avec une clé de production. Android 8.0 (API 26) ou plus récent est nécessaire. Il contient l'interface web et n'a pas besoin d'un serveur pour l'afficher. Aucune connexion Google ni synchronisation Drive n'est disponible dans cet APK. Les données sont locales au WebView ; effacer les données de l'application ou la désinstaller peut les supprimer. Exporter une sauvegarde JSON et vérifier qu'elle a bien été enregistrée avant toute désinstallation.
 
 La clé privée de test n'est pas livrée ni versionnée. Une compilation ultérieure avec une autre clé ne pourra pas être installée comme mise à jour par-dessus celle-ci ; Android peut imposer une désinstallation, avec perte des données locales. Ne pas utiliser cet APK pour des données uniques ou sensibles. Il n'a pas été testé sur un appareil ou un émulateur Android dans cet environnement.
 

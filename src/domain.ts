@@ -5,9 +5,9 @@ export type OpeningCredit = { id: string; date: string; days: number; note: stri
 export type Holiday = { id: string; date: string; name: string };
 export type Allocation = { creditId: string; amount: number; label: string; kind: 'comp' | 'annual' };
 export type Leave = { id: string; start: string; end: string; days: number; comp: number; annual: number; allocations: Allocation[] };
-export type Data = { version: 1; startDate: string; work: Work[]; shifts: Shift[]; holidays: Holiday[]; openings: OpeningCredit[]; annual: AnnualOverride[]; leaves: Leave[]; dismissed: string[]; catchupEnabled?: boolean };
+export type Data = { version: 1; startDate: string; work: Work[]; shifts: Shift[]; holidays: Holiday[]; openings: OpeningCredit[]; annual: AnnualOverride[]; leaves: Leave[]; dismissed: string[]; catchupEnabled?: boolean; excludedMonths?: string[]; annualExtensions?: number[] };
 export type Credit = { id: string; kind: 'comp' | 'annual'; earned: number; available: number; order: string; label: string; expiry?: string; extended?: boolean };
-export const emptyData = (): Data => ({ version: 1, startDate: '', work: [], shifts: [], holidays: [], openings: [], annual: [], leaves: [], dismissed: [], catchupEnabled: true });
+export const emptyData = (): Data => ({ version: 1, startDate: '', work: [], shifts: [], holidays: [], openings: [], annual: [], leaves: [], dismissed: [], catchupEnabled: true, excludedMonths: [], annualExtensions: [] });
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export const today = () => { const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Tunis',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()); const part = (type: string) => parts.find(p=>p.type===type)?.value ?? ''; return `${part('year')}-${part('month')}-${part('day')}`; };
 export const dateValid = (value: string) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const d = new Date(value+'T00:00:00Z'); return !isNaN(d.valueOf()) && d.toISOString().slice(0,10) === value; };
@@ -45,10 +45,10 @@ export function credits(data: Data, asOf = today(), excludeLeaveId?: string): Cr
     let earned = override?.days ?? 0;
     if (!override && data.startDate) {
       let months = 0;
-      for(let m=1;m<=12;m++) { const mm=String(m).padStart(2,'0'); const begin=`${year}-${mm}-01`; const end=addDays(m===12?`${year+1}-01-01`:`${year}-${String(m+1).padStart(2,'0')}-01`,-1); if (begin >= data.startDate && end <= asOf) months++; }
+      for(let m=1;m<=12;m++) { const mm=String(m).padStart(2,'0'); const begin=`${year}-${mm}-01`; const end=addDays(m===12?`${year+1}-01-01`:`${year}-${String(m+1).padStart(2,'0')}-01`,-1); if (begin >= data.startDate && end <= asOf && !(data.excludedMonths ?? []).includes(begin.slice(0,7))) months++; }
       earned=months*2.5;
     }
-    const extended=override?.extended ?? false;
+    const extended=!!override?.extended || (data.annualExtensions ?? []).includes(year);
     const expiry=`${year+(extended?2:1)}-12-31`; const id=`annual:${year}`;
     if (earned > 0) out.push({id,kind:'annual',earned,available:earned-used(id),order:expiry,label:`Congé annuel ${year}`,expiry,extended});
   }
@@ -100,7 +100,10 @@ export function isData(v: unknown): v is Data {
       && new Set(d.annual.map(a=>a.year)).size===d.annual.length
       && d.leaves.every(l=>dateValid(l.start) && dateValid(l.end) && Number.isInteger(l.days) && l.days>0 && l.days<=3660 && addDays(l.start,l.days-1)===l.end && Number.isInteger(l.comp) && Number.isInteger(l.annual) && l.comp>=0 && l.annual>=0 && l.comp+l.annual===l.days && Array.isArray(l.allocations) && l.allocations.every(a=>typeof a.creditId==='string' && typeof a.label==='string' && ['comp','annual'].includes(a.kind) && Number.isFinite(a.amount) && a.amount>0) && Math.abs(l.allocations.filter(a=>a.kind==='comp').reduce((n,a)=>n+a.amount,0)-l.comp)<0.00001 && Math.abs(l.allocations.filter(a=>a.kind==='annual').reduce((n,a)=>n+a.amount,0)-l.annual)<0.00001)
       && !d.leaves.some((a,i)=>d.leaves.some((b,j)=>i<j && a.start<=b.end && b.start<=a.end))
-      && d.dismissed.every(dateValid);
+      && d.dismissed.every(dateValid)
+      && (d.catchupEnabled === undefined || typeof d.catchupEnabled === 'boolean')
+      && (d.excludedMonths === undefined || (Array.isArray(d.excludedMonths) && d.excludedMonths.every(m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) && new Set(d.excludedMonths).size === d.excludedMonths.length))
+      && (d.annualExtensions === undefined || (Array.isArray(d.annualExtensions) && d.annualExtensions.every(y => Number.isInteger(y) && y>=1900 && y<=9998) && new Set(d.annualExtensions).size === d.annualExtensions.length));
   } catch { return false; }
 }
 

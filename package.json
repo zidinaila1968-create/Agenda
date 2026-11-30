@@ -1,6 +1,6 @@
 {
   "name": "mes-conges",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,9 +14,11 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^5.1.2",
+    "jsdom": "^26.1.0",
     "typescript": "^5.7.2",
     "vite": "^7.3.1",
     "vitest": "^4.0.18"

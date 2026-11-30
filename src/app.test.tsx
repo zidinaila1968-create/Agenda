@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { App } from './main';
+import { buildLeave, credits, emptyData } from './domain';
+import { STORAGE_KEY } from './storage';
+
+beforeEach(()=>{localStorage.clear();vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-30T12:00:00Z'));});
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.useRealTimers();localStorage.clear();});
+
+describe('interface utilisateur',()=>{
+ it('ouvre un écran de récupération sans écraser les données invalides',()=>{
+  localStorage.setItem(STORAGE_KEY,'{endommagé');
+  render(<App/>);
+  expect(screen.getByText('Protégeons vos données')).toBeTruthy();
+  expect(screen.getByText(/n’ont pas été remplacées/)).toBeTruthy();
+  expect(localStorage.getItem(STORAGE_KEY)).toBe('{endommagé');
+ });
+ it('permet de marquer un mois complet non travaillé et de le restaurer',()=>{
+  const data=emptyData();data.startDate='2026-01-01';
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Congés annuels'}));
+  fireEvent.click(screen.getByRole('button',{name:'Mois travaillés'}));
+  const february=screen.getByRole('button',{name:/Février/});
+  expect(february.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(february);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).excludedMonths).toEqual(['2026-02']);
+  expect(february.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(february);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).excludedMonths).toEqual([]);
+ });
+ it('désactive la saisie mensuelle pour une année au solde manuel',()=>{
+  const data=emptyData();data.startDate='2026-01-01';data.annual=[{year:2026,days:10,extended:false}];
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Congés annuels'}));
+  fireEvent.click(screen.getByRole('button',{name:'Mois travaillés'}));
+  expect(screen.getByText(/Cette année possède un droit saisi manuellement/)).toBeTruthy();
+  expect((screen.getByRole('button',{name:/Février/}) as HTMLButtonElement).disabled).toBe(true);
+ });
+ it('modifie un congé et libère les journées rendues après confirmation',()=>{
+  const data=emptyData();data.work=[{id:'s1',date:'2026-01-04',type:'sunday',hours:12},{id:'s2',date:'2026-01-11',type:'sunday',hours:12}];
+  const original=buildLeave(data,'2026-12-01',3,3,0,'2026-11-30');data.leaves=[original];
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));vi.spyOn(window,'confirm').mockReturnValue(true);
+  render(<App/>);fireEvent.click(screen.getByRole('button',{name:'Historique'}));
+  fireEvent.click(screen.getByRole('button',{name:'Modifier le congé'}));
+  fireEvent.change(screen.getByLabelText('Nombre de jours'),{target:{value:'2'}});
+  fireEvent.change(screen.getByLabelText(/Repos compensatoire ·/),{target:{value:'2'}});
+  fireEvent.click(screen.getByRole('button',{name:/Confirmer le congé/}));
+  const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+  expect(saved.leaves[0].id).toBe(original.id);expect(saved.leaves[0].days).toBe(2);
+  expect(saved.leaves[0].allocations).toHaveLength(1);expect(saved.leaves[0].allocations[0].amount).toBe(2);
+ });
+
+ it('prolonge un droit calculé sans figer les mois à venir',()=>{
+  const data=emptyData();data.startDate='2026-01-01';localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  vi.spyOn(window,'confirm').mockReturnValue(true);render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Congés annuels'}));
+  fireEvent.click(screen.getByRole('button',{name:'Prolonger'}));
+  const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+  expect(saved.annual).toEqual([]);expect(saved.annualExtensions).toEqual([2026]);
+  expect(credits(saved,'2026-12-31').find(c=>c.id==='annual:2026')).toMatchObject({earned:30,expiry:'2028-12-31',extended:true});
+ });
+ it('protège un congé lié contre la suppression de mois nécessaires',()=>{
+  const data=emptyData();data.startDate='2026-01-01';
+  data.leaves=[buildLeave(data,'2026-12-01',27,0,27,'2026-11-30')];
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Congés annuels'}));
+  fireEvent.click(screen.getByRole('button',{name:'Mois travaillés'}));
+  fireEvent.click(screen.getByRole('button',{name:/Février/}));
+  expect(screen.getByText(/Cette modification affecte un congé/)).toBeTruthy();
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).excludedMonths).toEqual([]);
+ });
+
+});

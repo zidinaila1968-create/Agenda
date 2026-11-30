@@ -57,3 +57,28 @@ describe('modification et validation des sauvegardes',()=>{
   expect(()=>validateBackup(d,'2025-02-01')).toThrow(/allocations/);
  });
 });
+
+describe('mois effectivement travaillés',()=>{
+ it('exclut les mois explicitement indiqués comme non travaillés',()=>{
+  const d=emptyData(); d.startDate='2025-01-01'; d.excludedMonths=['2025-02'];
+  expect(balances(d,'2025-03-31').annual).toBe(5);
+  expect(balances(d,'2025-02-28').annual).toBe(2.5);
+ });
+ it('maintient la compatibilité avec les anciennes sauvegardes sans exclusions',()=>{
+  const d=emptyData();d.startDate='2025-01-01';delete d.excludedMonths;
+  expect(balances(d,'2025-03-31').annual).toBe(7.5);
+  expect(validateBackup(d,'2025-03-31')).toBe(d);
+ });
+ it('ne recalcule pas une année définie manuellement à partir des mois',()=>{
+  const d=emptyData();d.startDate='2025-01-01';d.excludedMonths=['2025-02'];
+  d.annual=[{year:2025,days:9,extended:false}];
+  expect(balances(d,'2025-03-31').annual).toBe(9);
+ });
+ it('protège les congés consommés si retirer un mois rend le solde insuffisant',()=>{
+  const d=emptyData();d.startDate='2025-01-01';
+  d.leaves.push(buildLeave(d,'2025-04-01',7,0,7,'2025-03-31'));
+  const changed={...d,excludedMonths:['2025-02']};
+  expect(()=>validateBackup(changed,'2025-03-31')).toThrow(/allocations/);
+  expect(balances(d,'2025-03-31').annual).toBe(0.5);
+ });
+});

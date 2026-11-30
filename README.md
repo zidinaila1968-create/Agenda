@@ -1,1 +1,58 @@
-# Agenda
+# Mes Congés
+
+Première version locale d'une application en français pour organiser les repos compensatoires, les congés annuels, les shifts et les jours fériés en Tunisie.
+
+## Démarrage
+
+Prérequis : Node.js 20.19+ ou 22.12+.
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+```
+
+Ouvrir l'adresse indiquée par Vite. Le serveur de développement écoute sur `0.0.0.0` et accepte les hôtes de prévisualisation.
+
+## État de cette version
+
+**Prototype local, pas encore prêt pour la production ni pour des données irremplaçables.** Les données sont stockées dans le navigateur de l'appareil, pas dans un compte. Utiliser Paramètres → Exporter JSON pour les sauvegarder. Effacer les données du navigateur peut les supprimer. L'import JSON remplace les données locales après confirmation ; exporter au préalable.
+
+Inclus :
+- tableau de bord, calendrier mensuel, historique et suivi des sources utilisées ;
+- dimanche ordinaire de 12 h = 2 jours ; jour férié travaillé enregistré sans crédit de dimanche ;
+- shifts mensuels (0 à 15), crédit d'un jour par tranche de 5 et report chronologique des shifts restants ;
+- congé calendaire à jours entiers, répartition personnalisée entre deux soldes et réservation par ordre d'ancienneté ;
+- calcul annuel de 2,5 jours par mois complet terminé à partir de la date de début, soldes annuels saisis manuellement, dates d'expiration et prolongation ;
+- rappel à l'ouverture pour les jours concernés, rattrapage facultatif des sept jours précédents, alerte de fin de validité ;
+- sauvegarde JSON manuelle.
+
+### Limites importantes
+
+- **La connexion Google et la synchronisation/backup Google Drive ne sont pas encore implémentés.** La version actuelle est locale et ne sépare pas les données par compte. Ne pas utiliser sur un appareil partagé. Aucun OAuth client ID ni identifiant de service n'est inclus.
+- Le calcul annuel automatique suppose que tous les mois complets depuis la date de début ont été travaillés. Pour une année particulière, saisir le droit effectivement acquis dans « Congés annuels » ; ce montant remplace le calcul automatique pour l'année. Les absences et mois non travaillés ne sont pas détectés automatiquement.
+- Les jours fériés fixes proposés sont indicatifs et **non actualisés par un service officiel**. Les jours religieux et exceptionnels doivent être saisis et vérifiés manuellement. Il ne s'agit pas d'un avis juridique.
+- L'application ne gère pas encore l'édition directe d'un congé, le PDF/Excel, la synchronisation en arrière-plan, le service worker ou une garantie de fonctionnement hors ligne après fermeture. Le manifeste seul ne constitue pas une PWA hors ligne complète.
+- Les corrections susceptibles d'affecter des congés déjà liés sont volontairement bloquées plutôt que de modifier silencieusement leur historique. Certaines règles pour des corrections rétroactives restent à préciser.
+- Une date de début très ancienne au-delà de 100 ans ne déclenche pas de calcul automatique. Les dates sont interprétées selon le fuseau Africa/Tunis pour la date du jour et comme dates civiles pour les opérations.
+
+Les états et les soldes sont calculés à partir des mouvements ; les consommations conservent leurs références aux sources. Une réservation consomme les droits déjà disponibles à la date de confirmation. Les congés dont les périodes se chevauchent sont refusés.
+
+## Structure
+
+- `src/domain.ts` : règles de calcul, allocations et dates.
+- `src/domain.test.ts` : tests unitaires de scénarios métier.
+- `src/main.tsx` et `src/style.css` : interface React.
+
+## Prochaines étapes
+
+Configurer Google Identity et Drive avec une autorisation limitée et une gestion sûre des conflits multi-appareils ; couvrir les scénarios de corrections rétroactives ; compléter la vérification des sauvegardes, les tests d'interface et l'accessibilité ; ajouter l'édition des congés et les exports demandés ; puis vérifier la stratégie de mise à jour des jours fériés et le fonctionnement hors ligne avant mise en production.
+
+## APK Android de test
+
+`release/MesConges-test.apk` est un **prototype de test**, signé avec un certificat de test généré pour cette compilation, non avec une clé de production. Android 8.0 (API 26) ou plus récent est nécessaire. Il contient l'interface web et n'a pas besoin d'un serveur pour l'afficher. Aucune connexion Google ni synchronisation Drive n'est disponible dans cet APK. Les données sont locales au WebView ; effacer les données de l'application ou la désinstaller peut les supprimer. Exporter une sauvegarde JSON et vérifier qu'elle a bien été enregistrée avant toute désinstallation.
+
+La clé de test utilisée pour l'APK fourni est éphémère et n'est pas livrée. Une compilation ultérieure avec une autre clé ne pourra pas être installée comme mise à jour par-dessus celle-ci ; Android peut imposer une désinstallation, avec perte des données locales. Ne pas utiliser cet APK pour des données uniques ou sensibles. Il n'a pas été testé sur un appareil ou un émulateur Android dans cet environnement.
+
+Pour reconstruire un APK de test avec le SDK Android officiel installé : définir `ANDROID_SDK_ROOT` (plateforme `android-35` et build-tools nécessaires), disposer d'un JDK, Node.js et `zip`, puis lancer `android/scripts/build-test.sh`. Le script génère une clé de test dans `.cache/`, exclue du dépôt. La signature de production et la publication demanderont une clé durable détenue par le propriétaire, ainsi que la finalisation et les tests des fonctionnalités manquantes.

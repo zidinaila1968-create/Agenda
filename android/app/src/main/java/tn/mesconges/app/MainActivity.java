@@ -1,0 +1,134 @@
+package tn.mesconges.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.DialogInterface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.JavascriptInterface;
+import android.webkit.JsResult;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+/** Local-only test shell. Only bundled content may access the native backup bridge. */
+public final class MainActivity extends Activity {
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final int PICK_FILE = 91;
+    private static final int CREATE_BACKUP = 92;
+    private WebView view;
+    private ValueCallback<Uri[]> fileCallback;
+    private String pendingBackup;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        view = new WebView(this);
+        WebSettings settings = view.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true); // required for the Android document picker
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        view.addJavascriptInterface(new BackupBridge(), "MesCongesAndroid");
+        view.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView webView, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost())) return blocked();
+                String path = uri.getPath();
+                if (path == null || path.equals("/")) path = "/index.html";
+                if (path.contains("..") || path.indexOf('\\') >= 0) return blocked();
+                try {
+                    InputStream in = getAssets().open("web" + path);
+                    String mime = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".json") || path.endsWith(".webmanifest") ? "application/json" : "application/octet-stream";
+                    return new WebResourceResponse(mime, "UTF-8", in);
+                } catch (IOException ex) { return blocked(); }
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                return !"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost());
+            }
+        });
+        view.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onJsConfirm(WebView webView, String url, String message, final JsResult result) {
+                new AlertDialog.Builder(MainActivity.this).setMessage(message)
+                    .setPositiveButton("Confirmer", new DialogInterface.OnClickListener() { public void onClick(DialogInterface dialog, int which) { result.confirm(); } })
+                    .setNegativeButton("Annuler", new DialogInterface.OnClickListener() { public void onClick(DialogInterface dialog, int which) { result.cancel(); } })
+                    .setOnCancelListener(new DialogInterface.OnCancelListener() { public void onCancel(DialogInterface dialog) { result.cancel(); } }).show();
+                return true;
+            }
+            @Override public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.setType("application/json");
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    startActivityForResult(intent, PICK_FILE);
+                    return true;
+                } catch (Exception ex) {
+                    fileCallback = null;
+                    callback.onReceiveValue(null);
+                    Toast.makeText(MainActivity.this, "Impossible d’ouvrir le sélecteur de fichiers.", Toast.LENGTH_LONG).show();
+                    return true;
+                }
+            }
+        });
+        setContentView(view);
+        view.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    private WebResourceResponse blocked() {
+        return new WebResourceResponse("text/plain", "UTF-8", null);
+    }
+
+    private final class BackupBridge {
+        @JavascriptInterface public void saveBackup(final String json) {
+            if (json == null || json.length() > 5000000) return;
+            runOnUiThread(new Runnable() { public void run() {
+                if (pendingBackup != null) return;
+                pendingBackup = json;
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.setType("application/json");
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.putExtra(Intent.EXTRA_TITLE, "mes-conges-sauvegarde.json");
+                try { startActivityForResult(intent, CREATE_BACKUP); }
+                catch (Exception ex) {
+                    pendingBackup = null;
+                    Toast.makeText(MainActivity.this, "Impossible d’enregistrer la sauvegarde.", Toast.LENGTH_LONG).show();
+                }
+            }});
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_FILE && fileCallback != null) {
+            fileCallback.onReceiveValue(resultCode == RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);
+            fileCallback = null;
+        } else if (requestCode == CREATE_BACKUP) {
+            String backup = pendingBackup;
+            pendingBackup = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && backup != null) {
+                try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                    if (out == null) throw new IOException("Document indisponible");
+                    out.write(backup.getBytes(StandardCharsets.UTF_8));
+                    Toast.makeText(this, "Sauvegarde enregistrée.", Toast.LENGTH_LONG).show();
+                } catch (IOException ex) { Toast.makeText(this, "Échec de la sauvegarde.", Toast.LENGTH_LONG).show(); }
+            }
+        }
+    }
+
+    @Override public void onBackPressed() {
+        if (view.canGoBack()) view.goBack(); else super.onBackPressed();
+    }
+}

@@ -61,6 +61,7 @@ export function buildLeave(data: Data, start: string, days: number, comp: number
   if (!Number.isInteger(comp) || !Number.isInteger(annual) || comp < 0 || annual < 0 || comp+annual!==days) throw Error('La répartition doit correspondre au nombre de jours demandé.');
   const end=addDays(start,days-1);
   if (data.leaves.some(l=>l.id!==excludeLeaveId && l.start<=end && start<=l.end)) throw Error('Cette période chevauche un congé existant.');
+  if (data.work.some(w => w.date >= start && w.date <= end)) throw Error('Cette période contient une journée travaillée déjà enregistrée.');
   const list=availableCredits(data,asOf,excludeLeaveId); const allocations: Allocation[]=[];
   for (const [kind,count] of [['comp',comp],['annual',annual]] as const) {
     let left=count;
@@ -69,10 +70,17 @@ export function buildLeave(data: Data, start: string, days: number, comp: number
   }
   return {id:excludeLeaveId ?? uid(),start,end,days,comp,annual,allocations};
 }
+/** Reallocate a single leave atomically. Failure leaves the original object untouched. */
+export function updateLeave(data: Data, leaveId: string, start: string, days: number, comp: number, annual: number, asOf = today()): Data {
+  if (!data.leaves.some(l => l.id === leaveId)) throw Error('Congé introuvable.');
+  const replacement = buildLeave(data, start, days, comp, annual, asOf, leaveId);
+  return {...data, leaves: data.leaves.map(l => l.id === leaveId ? replacement : l)};
+}
+
 /** Reject source edits which would leave a recorded allocation without backing credit. */
 export function invalidAllocations(data: Data, asOf = today()): boolean {
   const all = credits(data,asOf); const byId = new Map(all.map(c=>[c.id,c]));
-  return data.leaves.some(l=>l.allocations.some(a=>!byId.has(a.creditId))) || all.some(c=>c.available < -0.00001);
+  return data.leaves.some(l=>l.allocations.some(a=>!byId.has(a.creditId) || byId.get(a.creditId)?.kind !== a.kind)) || all.some(c=>c.available < -0.00001);
 }
 export function shiftsCarry(data: Data) { return [...data.shifts].sort((a,b)=>a.month.localeCompare(b.month)).reduce((carry,s)=>(carry+s.count)%5,0); }
 export function isData(v: unknown): v is Data {
@@ -94,4 +102,11 @@ export function isData(v: unknown): v is Data {
       && !d.leaves.some((a,i)=>d.leaves.some((b,j)=>i<j && a.start<=b.end && b.start<=a.end))
       && d.dismissed.every(dateValid);
   } catch { return false; }
+}
+
+/** A backup must have a valid shape and no orphaned or overdrawn allocations. */
+export function validateBackup(value: unknown, asOf = today()): Data {
+  if (!isData(value)) throw Error('Format de sauvegarde non reconnu.');
+  if (invalidAllocations(value, asOf)) throw Error('La sauvegarde contient des allocations sans solde valide.');
+  return value;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, balances, buildLeave, credits, emptyData, holidayName, isSunday, shiftsCarry, type Data } from './domain';
+import { addDays, balances, buildLeave, credits, emptyData, holidayName, isSunday, shiftsCarry, updateLeave, validateBackup, type Data } from './domain';
 const base = (): Data => ({...emptyData(), work:[{id:'a',date:'2025-01-05',type:'sunday',hours:12},{id:'b',date:'2025-01-12',type:'sunday',hours:12}]});
 describe('règles métier',()=>{
  it('un dimanche travaillé apporte deux jours',()=>expect(balances(base(),'2025-02-01').comp).toBe(4));
@@ -27,5 +27,33 @@ describe('sauvegarde et cas limites',()=>{
  it('restaure le crédit compensatoire à l’annulation du congé',()=>{
   const d=base(); const l=buildLeave(d,'2025-03-01',2,2,0,'2025-02-01'); d.leaves.push(l);
   expect(balances(d,'2025-02-01').comp).toBe(2);d.leaves=[];expect(balances(d,'2025-02-01').comp).toBe(4);
+ });
+});
+
+
+describe('modification et validation des sauvegardes',()=>{
+ it('modifie un congé sans double-consommer les jours',()=>{
+  const d=base(); const original=buildLeave(d,'2025-03-01',3,3,0,'2025-02-01'); d.leaves.push(original);
+  const updated=updateLeave(d,original.id,'2025-03-01',2,2,0,'2025-02-01');
+  expect(updated.leaves[0].id).toBe(original.id);expect(updated.leaves[0].end).toBe('2025-03-02');
+  expect(balances(updated,'2025-02-01').comp).toBe(2);expect(d.leaves[0].days).toBe(3);
+ });
+ it('garde le congé original intact si la modification échoue',()=>{
+  const d=base(); const original=buildLeave(d,'2025-03-01',3,3,0,'2025-02-01'); d.leaves.push(original);
+  expect(()=>updateLeave(d,original.id,'2025-03-01',5,5,0,'2025-02-01')).toThrow(/insuffisant/);
+  expect(d.leaves[0]).toEqual(original); expect(balances(d,'2025-02-01').comp).toBe(1);
+ });
+ it('empêche un congé sur une journée travaillée',()=>{
+  const d=base();expect(()=>buildLeave(d,'2025-01-05',1,1,0,'2025-02-01')).toThrow(/travaillée/);
+ });
+ it('refuse une sauvegarde dont les allocations sont orphelines',()=>{
+  const d=base();d.leaves.push(buildLeave(d,'2025-03-01',1,1,0,'2025-02-01'));
+  expect(validateBackup(d,'2025-02-01')).toBe(d);d.work=[];
+  expect(()=>validateBackup(d,'2025-02-01')).toThrow(/allocations/);
+ });
+ it('refuse une sauvegarde dont le type de crédit est incohérent',()=>{
+  const d=base();d.leaves.push(buildLeave(d,'2025-03-01',1,1,0,'2025-02-01'));
+  d.leaves[0].allocations[0].creditId='annual:2025';d.annual=[{year:2025,days:5,extended:false}];
+  expect(()=>validateBackup(d,'2025-02-01')).toThrow(/allocations/);
  });
 });

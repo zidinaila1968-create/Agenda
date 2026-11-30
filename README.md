@@ -26,14 +26,15 @@ Inclus :
 - congé calendaire à jours entiers, répartition personnalisée entre deux soldes et réservation par ordre d'ancienneté ;
 - calcul annuel de 2,5 jours par mois complet terminé à partir de la date de début, soldes annuels saisis manuellement, dates d'expiration et prolongation ;
 - rappel à l'ouverture pour les jours concernés, rattrapage facultatif des sept jours précédents, alerte de fin de validité ;
-- sauvegarde JSON manuelle.
+- sauvegarde JSON manuelle avec contrôle des allocations avant remplacement ;
+- modification d'un congé avec prévisualisation et recalcul des sources, ou rejet sans changer l'ancien congé.
 
 ### Limites importantes
 
 - **La connexion Google et la synchronisation/backup Google Drive ne sont pas encore implémentés.** La version actuelle est locale et ne sépare pas les données par compte. Ne pas utiliser sur un appareil partagé. Aucun OAuth client ID ni identifiant de service n'est inclus.
 - Le calcul annuel automatique suppose que tous les mois complets depuis la date de début ont été travaillés. Pour une année particulière, saisir le droit effectivement acquis dans « Congés annuels » ; ce montant remplace le calcul automatique pour l'année. Les absences et mois non travaillés ne sont pas détectés automatiquement.
 - Les jours fériés fixes proposés sont indicatifs et **non actualisés par un service officiel**. Les jours religieux et exceptionnels doivent être saisis et vérifiés manuellement. Il ne s'agit pas d'un avis juridique.
-- L'application ne gère pas encore l'édition directe d'un congé, le PDF/Excel, la synchronisation en arrière-plan, le service worker ou une garantie de fonctionnement hors ligne après fermeture. Le manifeste seul ne constitue pas une PWA hors ligne complète.
+- L'application ne gère pas encore le PDF/Excel, la synchronisation en arrière-plan, le service worker ou une garantie de fonctionnement hors ligne après fermeture. Le manifeste seul ne constitue pas une PWA hors ligne complète.
 - Les corrections susceptibles d'affecter des congés déjà liés sont volontairement bloquées plutôt que de modifier silencieusement leur historique. Certaines règles pour des corrections rétroactives restent à préciser.
 - Une date de début très ancienne au-delà de 100 ans ne déclenche pas de calcul automatique. Les dates sont interprétées selon le fuseau Africa/Tunis pour la date du jour et comme dates civiles pour les opérations.
 
@@ -53,6 +54,14 @@ Configurer Google Identity et Drive avec une autorisation limitée et une gestio
 
 `release/MesConges-test.apk` est un **prototype de test**, signé avec un certificat de test généré pour cette compilation, non avec une clé de production. Android 8.0 (API 26) ou plus récent est nécessaire. Il contient l'interface web et n'a pas besoin d'un serveur pour l'afficher. Aucune connexion Google ni synchronisation Drive n'est disponible dans cet APK. Les données sont locales au WebView ; effacer les données de l'application ou la désinstaller peut les supprimer. Exporter une sauvegarde JSON et vérifier qu'elle a bien été enregistrée avant toute désinstallation.
 
-La clé de test utilisée pour l'APK fourni est éphémère et n'est pas livrée. Une compilation ultérieure avec une autre clé ne pourra pas être installée comme mise à jour par-dessus celle-ci ; Android peut imposer une désinstallation, avec perte des données locales. Ne pas utiliser cet APK pour des données uniques ou sensibles. Il n'a pas été testé sur un appareil ou un émulateur Android dans cet environnement.
+La clé privée de test n'est pas livrée ni versionnée. Une compilation ultérieure avec une autre clé ne pourra pas être installée comme mise à jour par-dessus celle-ci ; Android peut imposer une désinstallation, avec perte des données locales. Ne pas utiliser cet APK pour des données uniques ou sensibles. Il n'a pas été testé sur un appareil ou un émulateur Android dans cet environnement.
 
 Pour reconstruire un APK de test avec le SDK Android officiel installé : définir `ANDROID_SDK_ROOT` (plateforme `android-35` et build-tools nécessaires), disposer d'un JDK, Node.js et `zip`, puis lancer `android/scripts/build-test.sh`. Le script génère une clé de test dans `.cache/`, exclue du dépôt. La signature de production et la publication demanderont une clé durable détenue par le propriétaire, ainsi que la finalisation et les tests des fonctionnalités manquantes.
+
+## Compilation et mise à disposition automatiques sur GitHub
+
+Le workflow `.github/workflows/android-test.yml` teste et construit l'APK à chaque push sur `main` ou sur la branche de travail actuelle, ainsi que dans les pull requests. L'APK figure dans les artefacts du workflow ; sur push ou déclenchement manuel, le workflow tente également d'actualiser la préversion GitHub `mes-conges-test`. L'URL de téléchargement sera `https://github.com/zidinaila1968-create/Agenda/releases/download/mes-conges-test/MesConges-test.apk` **après la première exécution réussie et la publication**. Les artefacts du workflow sont conservés 30 jours.
+
+**Signature :** le fichier `android/test-signing-certificate.pem` contient seulement le certificat public de la clé de test utilisée pour l'APK initial ; il ne contient pas la clé privée. Si le secret GitHub Actions `MES_CONGES_ANDROID_TEST_KEY` contient la clé privée de test encodée en base64 (PKCS#8 DER) correspondant à ce certificat, le workflow la réutilise. Sinon, il génère une clé éphémère : l'APK sera téléchargeable mais une installation par-dessus une version signée avec une autre clé échouera. Le texte de la préversion précise le mode de signature. **Sauvegarder les données avant toute désinstallation.** Ne jamais communiquer de clé ou de mot de passe dans une conversation, ni les ajouter au dépôt. Ce mécanisme est uniquement destiné aux tests et ne constitue pas une solution de signature de production.
+
+Pour les tests de pull request, une clé temporaire est toujours utilisée et aucune préversion n'est publiée. Le workflow a besoin de GitHub Actions et de la permission `contents: write` pour publier. Si ces fonctionnalités ne sont pas autorisées pour le dépôt ou l'intégration GitHub, la publication nécessite une intervention sur les permissions. Ne pas considérer le lien comme opérationnel avant une exécution réussie.

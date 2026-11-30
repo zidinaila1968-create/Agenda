@@ -19,7 +19,18 @@ mkdir -p "$WORK/classes" "$WORK/dex" "$WORK/package/assets/web" "$ROOT/release"
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$PLATFORM" -d "$WORK/classes" android/app/src/main/java/tn/mesconges/app/MainActivity.java
 "$BT/d8" --min-api 26 --lib "$PLATFORM" --output "$WORK/dex" $(find "$WORK/classes" -name '*.class' -print)
 "$BT/aapt2" compile --dir android/app/src/main/res -o "$WORK/resources.zip"
-"$BT/aapt2" link -I "$PLATFORM" --manifest android/app/src/main/AndroidManifest.xml "$WORK/resources.zip" -o "$WORK/unsigned.apk"
+python3 - android/app/src/main/AndroidManifest.xml "$WORK/AndroidManifest.xml" "${ANDROID_VERSION_CODE:-}" <<'PYCODE'
+import re, sys
+source, target, version = sys.argv[1:]
+with open(source, encoding='utf-8') as f: xml = f.read()
+if version:
+    if not version.isdigit() or not 1 <= int(version) <= 2100000000:
+        raise SystemExit('Invalid ANDROID_VERSION_CODE')
+    xml, replaced = re.subn(r'android:versionCode="[0-9]+"', f'android:versionCode="{version}"', xml, count=1)
+    if replaced != 1: raise SystemExit('versionCode not found')
+with open(target, 'w', encoding='utf-8') as f: f.write(xml)
+PYCODE
+"$BT/aapt2" link -I "$PLATFORM" --manifest "$WORK/AndroidManifest.xml" "$WORK/resources.zip" -o "$WORK/unsigned.apk"
 cp -R dist/. "$WORK/package/assets/web/"
 cp "$WORK/dex/classes.dex" "$WORK/package/classes.dex"
 python3 - "$WORK/package/assets/web/index.html" <<'PY'
@@ -31,11 +42,17 @@ with open(p,'w',encoding='utf8') as f: f.write(html.replace('<head>','<head>'+cs
 PY
 (cd "$WORK/package" && zip -rq "$WORK/unsigned.apk" classes.dex assets)
 "$BT/zipalign" -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
-# A throwaway development key. It is not a production signing key; keep it out of Git.
-KEY="$ROOT/.cache/android-test-key.jks"
-if [[ ! -e "$KEY" ]]; then
-  keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Mes Conges Test,O=Prototype' >/dev/null
+# Optional stable TEST signing key. Never commit private keys or use this certificate for production.
+if [[ -n "${ANDROID_TEST_PRIVATE_KEY:-}" ]]; then
+  [[ -f "$ANDROID_TEST_PRIVATE_KEY" ]] || { echo "Missing test private key" >&2; exit 1; }
+  "$BT/apksigner" sign --key "$ANDROID_TEST_PRIVATE_KEY" --cert "$ROOT/android/test-signing-certificate.pem" --out "$ROOT/release/MesConges-test.apk" "$WORK/aligned.apk"
+else
+  # A throwaway development key. Builds with different keys are not update-compatible.
+  KEY="$ROOT/.cache/android-test-key.jks"
+  if [[ ! -e "$KEY" ]]; then
+    keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Mes Conges Test,O=Prototype' >/dev/null
+  fi
+  "$BT/apksigner" sign --ks "$KEY" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$ROOT/release/MesConges-test.apk" "$WORK/aligned.apk"
 fi
-"$BT/apksigner" sign --ks "$KEY" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$ROOT/release/MesConges-test.apk" "$WORK/aligned.apk"
 "$BT/apksigner" verify --verbose "$ROOT/release/MesConges-test.apk"
 echo "Test APK: $ROOT/release/MesConges-test.apk"

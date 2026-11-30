@@ -5,9 +5,9 @@ export type OpeningCredit = { id: string; date: string; days: number; note: stri
 export type Holiday = { id: string; date: string; name: string };
 export type Allocation = { creditId: string; amount: number; label: string; kind: 'comp' | 'annual' };
 export type Leave = { id: string; start: string; end: string; days: number; comp: number; annual: number; allocations: Allocation[] };
-export type Data = { version: 1; startDate: string; work: Work[]; shifts: Shift[]; holidays: Holiday[]; openings: OpeningCredit[]; annual: AnnualOverride[]; leaves: Leave[]; dismissed: string[]; catchupEnabled?: boolean; excludedMonths?: string[]; annualExtensions?: number[] };
+export type Data = { version: 1; startDate: string; work: Work[]; shifts: Shift[]; holidays: Holiday[]; openings: OpeningCredit[]; annual: AnnualOverride[]; leaves: Leave[]; dismissed: string[]; catchupEnabled?: boolean; excludedMonths?: string[]; annualExtensions?: number[]; suppressedHolidays?: string[] };
 export type Credit = { id: string; kind: 'comp' | 'annual'; earned: number; available: number; order: string; label: string; expiry?: string; extended?: boolean };
-export const emptyData = (): Data => ({ version: 1, startDate: '', work: [], shifts: [], holidays: [], openings: [], annual: [], leaves: [], dismissed: [], catchupEnabled: true, excludedMonths: [], annualExtensions: [] });
+export const emptyData = (): Data => ({ version: 1, startDate: '', work: [], shifts: [], holidays: [], openings: [], annual: [], leaves: [], dismissed: [], catchupEnabled: true, excludedMonths: [], annualExtensions: [], suppressedHolidays: [] });
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export const today = () => { const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Tunis',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()); const part = (type: string) => parts.find(p=>p.type===type)?.value ?? ''; return `${part('year')}-${part('month')}-${part('day')}`; };
 export const dateValid = (value: string) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const d = new Date(value+'T00:00:00Z'); return !isNaN(d.valueOf()) && d.toISOString().slice(0,10) === value; };
@@ -17,7 +17,7 @@ export const fmt = (date: string, options: Intl.DateTimeFormatOptions = {day:'2-
 export const num = (n: number) => new Intl.NumberFormat('fr-FR', {maximumFractionDigits:1}).format(n);
 export const monthLabel = (month: string) => fmt(month+'-01', {month:'long', year:'numeric'});
 const fixed: Record<string,string> = { '01-01':'Jour de l’An','03-20':'Fête de l’Indépendance','04-09':'Fête des Martyrs','05-01':'Fête du Travail','07-25':'Fête de la République','08-13':'Fête de la Femme','10-15':'Fête de l’Évacuation','12-17':'Fête de la Révolution' };
-export function holidayName(data: Data, date: string): string | undefined { return data.holidays.find(h => h.date === date)?.name || fixed[date.slice(5)]; }
+export function holidayName(data: Data, date: string): string | undefined { return data.holidays.find(h => h.date === date)?.name || ((data.suppressedHolidays ?? []).includes(date) ? undefined : fixed[date.slice(5)]); }
 export function fixedHolidays(year: number): Holiday[] { return Object.entries(fixed).map(([md,name]) => ({id:`fixed-${year}-${md}`,date:`${year}-${md}`,name})); }
 
 /** Credits are derived from the source records; usage links remain in the leave journal. */
@@ -103,7 +103,8 @@ export function isData(v: unknown): v is Data {
       && d.dismissed.every(dateValid)
       && (d.catchupEnabled === undefined || typeof d.catchupEnabled === 'boolean')
       && (d.excludedMonths === undefined || (Array.isArray(d.excludedMonths) && d.excludedMonths.every(m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) && new Set(d.excludedMonths).size === d.excludedMonths.length))
-      && (d.annualExtensions === undefined || (Array.isArray(d.annualExtensions) && d.annualExtensions.every(y => Number.isInteger(y) && y>=1900 && y<=9998) && new Set(d.annualExtensions).size === d.annualExtensions.length));
+      && (d.annualExtensions === undefined || (Array.isArray(d.annualExtensions) && d.annualExtensions.every(y => Number.isInteger(y) && y>=1900 && y<=9998) && new Set(d.annualExtensions).size === d.annualExtensions.length))
+      && (d.suppressedHolidays === undefined || (Array.isArray(d.suppressedHolidays) && d.suppressedHolidays.every(dateValid) && new Set(d.suppressedHolidays).size === d.suppressedHolidays.length));
   } catch { return false; }
 }
 

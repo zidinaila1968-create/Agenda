@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { App } from './main';
-import { buildLeave, credits, emptyData } from './domain';
+import { buildLeave, credits, emptyData, holidayName } from './domain';
 import { STORAGE_KEY } from './storage';
 
 beforeEach(()=>{localStorage.clear();vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-30T12:00:00Z'));});
@@ -71,6 +71,43 @@ describe('interface utilisateur',()=>{
   fireEvent.click(screen.getByRole('button',{name:/Février/}));
   expect(screen.getByText(/Cette modification affecte un congé/)).toBeTruthy();
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).excludedMonths).toEqual([]);
+ });
+
+ it('permet de masquer et rétablir une fête indicative pour une seule année',()=>{
+  const data=emptyData();localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  vi.spyOn(window,'confirm').mockReturnValue(true);render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Jours fériés'}));
+  fireEvent.click(screen.getByRole('button',{name:'Masquer Fête du Travail'}));
+  let saved=JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+  expect(saved.suppressedHolidays).toEqual(['2026-05-01']);
+  expect(holidayName(saved,'2026-05-01')).toBeUndefined();expect(holidayName(saved,'2027-05-01')).toBe('Fête du Travail');
+  fireEvent.click(screen.getByRole('button',{name:'Rétablir Fête du Travail'}));
+  saved=JSON.parse(localStorage.getItem(STORAGE_KEY)!);expect(holidayName(saved,'2026-05-01')).toBe('Fête du Travail');
+ });
+ it('protège une fête liée à une journée travaillée',()=>{
+  const data=emptyData();data.work=[{id:'w',date:'2026-05-01',type:'holiday',hours:12,name:'Fête du Travail'}];
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Jours fériés'}));
+  fireEvent.click(screen.getByRole('button',{name:'Masquer Fête du Travail'}));
+  expect(screen.getByText(/Une journée travaillée est liée/)).toBeTruthy();
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).suppressedHolidays).toEqual([]);
+ });
+ it('modifie une fête personnelle et l’affiche dans le calendrier de son année',()=>{
+  const data=emptyData();data.holidays=[{id:'h',date:'2026-04-01',name:'Fête locale'}];
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Jours fériés'}));
+  fireEvent.click(screen.getByRole('button',{name:'Modifier Fête locale'}));
+  fireEvent.change(screen.getByLabelText('Nom de la fête'),{target:{value:'Fête corrigée'}});
+  fireEvent.click(screen.getByRole('button',{name:'Enregistrer la fête'}));
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).holidays[0].name).toBe('Fête corrigée');
+  expect(screen.getByText('Fête corrigée')).toBeTruthy();
+ });
+ it('affiche le rapport et les shifts dans l’historique',()=>{
+  const data=emptyData();data.shifts=[{month:'2026-02',count:5}];
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Historique'}));expect(screen.getByText(/Shifts · Février 2026/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Rapports'}));
+  expect(screen.getByText('Rapport 2026')).toBeTruthy();expect(screen.getByText(/5 shifts · 1 j compensatoire/)).toBeTruthy();
  });
 
 });

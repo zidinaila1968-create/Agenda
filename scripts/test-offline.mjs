@@ -50,6 +50,16 @@ try {
   await context.setOffline(false);
   await page.reload();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-02-01');
+  await page.getByRole('button',{name:'Rapports'}).click();
+  await page.getByText('Rapport annuel',{exact:true}).waitFor();
+  const downloaded=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Exporter CSV'}).click();
+  const download=await downloaded;
+  assert.match(await readFile(await download.path(),'utf8'),/Rapport Mes Congés/);
+  await page.emulateMedia({media:'print'});
+  assert.equal(await page.locator('.sidebar').isVisible(),false);
+  const pdf=await page.pdf();assert.equal(pdf.subarray(0,4).toString(),'%PDF');
+  await page.emulateMedia({media:'screen'});
   // Simulate a new deployment; a running tab must stay on the old shell until closed.
   const worker=await readFile(join(root,'sw.js'),'utf8');
   await writeFile(join(root,'sw.js'),worker.replace(/mes-conges-app-' \+ "[a-f0-9]+"/,`mes-conges-app-' + "test-update"`));

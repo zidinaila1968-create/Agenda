@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.DialogInterface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.content.Context;
+import android.print.PrintManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.ValueCallback;
@@ -93,18 +95,33 @@ public final class MainActivity extends Activity {
 
     private final class BackupBridge {
         @JavascriptInterface public void saveBackup(final String json) {
-            if (json == null || json.length() > 5000000) return;
+            createDocument(json, "application/json", "mes-conges-sauvegarde.json");
+        }
+        @JavascriptInterface public void saveReport(final String csv) {
+            createDocument(csv, "text/csv", "mes-conges-rapport.csv");
+        }
+        @JavascriptInterface public void printReport() {
             runOnUiThread(new Runnable() { public void run() {
-                if (pendingBackup != null) return;
-                pendingBackup = json;
+                try {
+                    PrintManager manager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                    if (manager == null) throw new IllegalStateException("Service d’impression indisponible");
+                    manager.print("Rapport Mes Congés", view.createPrintDocumentAdapter("Rapport Mes Congés"), null);
+                } catch (Exception ex) { Toast.makeText(MainActivity.this, "Impression indisponible sur cet appareil.", Toast.LENGTH_LONG).show(); }
+            }});
+        }
+        private void createDocument(final String content, final String mime, final String filename) {
+            runOnUiThread(new Runnable() { public void run() {
+                if (content == null || content.length() > 5000000) { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); return; }
+                if (pendingBackup != null) { Toast.makeText(MainActivity.this, "Un enregistrement est déjà en cours.", Toast.LENGTH_LONG).show(); return; }
+                pendingBackup = content;
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                intent.setType("application/json");
+                intent.setType(mime);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.putExtra(Intent.EXTRA_TITLE, "mes-conges-sauvegarde.json");
+                intent.putExtra(Intent.EXTRA_TITLE, filename);
                 try { startActivityForResult(intent, CREATE_BACKUP); }
                 catch (Exception ex) {
                     pendingBackup = null;
-                    Toast.makeText(MainActivity.this, "Impossible d’enregistrer la sauvegarde.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "Impossible d’enregistrer le document.", Toast.LENGTH_LONG).show();
                 }
             }});
         }
@@ -122,8 +139,8 @@ public final class MainActivity extends Activity {
                 try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
                     if (out == null) throw new IOException("Document indisponible");
                     out.write(backup.getBytes(StandardCharsets.UTF_8));
-                    Toast.makeText(this, "Sauvegarde enregistrée.", Toast.LENGTH_LONG).show();
-                } catch (IOException ex) { Toast.makeText(this, "Échec de la sauvegarde.", Toast.LENGTH_LONG).show(); }
+                    Toast.makeText(this, "Document enregistré.", Toast.LENGTH_LONG).show();
+                } catch (IOException ex) { Toast.makeText(this, "Échec de l’enregistrement.", Toast.LENGTH_LONG).show(); }
             }
         }
     }

@@ -27,14 +27,15 @@ Inclus :
 - calcul annuel de 2,5 jours par mois complet terminé à partir de la date de début, avec possibilité de marquer les mois non travaillés, soldes annuels saisis manuellement, dates d'expiration et prolongation ;
 - rappel à l'ouverture pour les jours concernés, rattrapage facultatif des sept jours précédents, alerte de fin de validité ;
 - sauvegarde JSON manuelle avec contrôle des allocations avant remplacement ; récupération sans écrasement si le stockage local est illisible ;
-- modification d'un congé avec prévisualisation et recalcul des sources, ou rejet sans changer l'ancien congé.
+- modification d'un congé avec prévisualisation et recalcul des sources, ou rejet sans changer l'ancien congé ;
+- cache hors connexion expérimental de l’interface web après une première visite en ligne, sur navigateur compatible.
 
 ### Limites importantes
 
 - **La connexion Google et la synchronisation/backup Google Drive ne sont pas encore implémentés.** La version actuelle est locale et ne sépare pas les données par compte. Ne pas utiliser sur un appareil partagé. Aucun OAuth client ID ni identifiant de service n'est inclus.
 - Le calcul annuel suppose par défaut que tous les mois complets ont été travaillés. Les mois non travaillés doivent être exclus manuellement via « Mois travaillés » ; ils ne sont pas détectés automatiquement. Un droit annuel saisi manuellement remplace le calcul mensuel pour l'année concernée.
 - Les jours fériés fixes proposés sont indicatifs et **non actualisés par un service officiel**. Les jours religieux et exceptionnels doivent être saisis et vérifiés manuellement. Il ne s'agit pas d'un avis juridique.
-- L'application ne gère pas encore le PDF/Excel, la synchronisation en arrière-plan, le service worker ou une garantie de fonctionnement hors ligne après fermeture. Le manifeste seul ne constitue pas une PWA hors ligne complète.
+- L'application ne gère pas encore le PDF/Excel ni la synchronisation en arrière-plan. Le mode hors connexion web dépend du navigateur et de son stockage : il n'est pas garanti, notamment en navigation privée ou après effacement/éviction du cache.
 - Les corrections susceptibles d'affecter des congés déjà liés sont volontairement bloquées plutôt que de modifier silencieusement leur historique. Certaines règles pour des corrections rétroactives restent à préciser.
 - Les prolongations créées par les anciennes versions pouvaient figer le droit annuel calculé comme une saisie manuelle : vérifiez ces années et corrigez si nécessaire. Une ancienne version ne comprend pas les nouvelles exclusions de mois ni les nouvelles prolongations : ne pas réimporter cette sauvegarde dans une version antérieure.
 - Une date de début très ancienne au-delà de 100 ans ne déclenche pas de calcul automatique. Les dates sont interprétées selon le fuseau Africa/Tunis pour la date du jour et comme dates civiles pour les opérations.
@@ -44,12 +45,21 @@ Les états et les soldes sont calculés à partir des mouvements ; les consommat
 ## Structure
 
 - `src/domain.ts` : règles de calcul, allocations et dates.
-- `src/domain.test.ts`, `src/storage.test.ts` et `src/app.test.tsx` : tests métier, stockage et interface (DOM simulé).
+- `src/domain.test.ts`, `src/storage.test.ts`, `src/app.test.tsx`, `src/offline-worker.test.ts` : tests métier, stockage, interface (DOM simulé) et cache du service worker.
+- `scripts/test-offline.mjs` : test de l'installation et de l'usage hors connexion dans Chrome.
 - `src/main.tsx` et `src/style.css` : interface React.
 
 ## Prochaines étapes
 
-Configurer Google Identity et Drive avec une autorisation limitée et une gestion sûre des conflits multi-appareils ; couvrir les scénarios de corrections rétroactives ; compléter la vérification des sauvegardes, les tests sur appareil et l'accessibilité ; ajouter les exports demandés ; puis vérifier la stratégie de mise à jour des jours fériés et le fonctionnement hors ligne avant mise en production.
+Configurer Google Identity et Drive avec une autorisation limitée et une gestion sûre des conflits multi-appareils ; couvrir les scénarios de corrections rétroactives ; compléter la vérification des sauvegardes, les tests sur appareil et l'accessibilité ; ajouter les exports demandés ; puis vérifier la stratégie de mise à jour des jours fériés et tester le fonctionnement hors ligne sur les navigateurs et appareils visés avant mise en production.
+
+## Mode web hors connexion (expérimental)
+
+La version web de production enregistre un service worker sur HTTPS (ou localhost) et prépare les fichiers de l'interface dans un cache après une première visite en ligne. Attendre la fin de cette préparation avant de couper la connexion ; elle dépend du navigateur et peut échouer sans avertissement. Aucun solde ni sauvegarde n'est placé dans ce cache : les données restent dans le stockage local. Le cache et les données peuvent être effacés ou évincés ; exporter régulièrement un JSON et vérifier sa présence. Le mode développement Vite n'enregistre pas le service worker. L'APK, qui embarque déjà l'interface, ne l'enregistre pas non plus.
+
+Les nouvelles versions sont téléchargées en arrière-plan mais **ne forcent pas le rechargement** d'un onglet en cours. Pour les activer, fermer tous les onglets/fenêtres de l'application puis la rouvrir en ligne. Une ancienne version peut rester active si un onglet est encore ouvert. Éviter d'ouvrir plusieurs onglets pour modifier les données : leur synchronisation et la gestion des écritures concurrentes ne sont pas encore garanties.
+
+Pour déployer : servir l'ensemble de `dist/` sous un même chemin, sans mettre `sw.js` en cache HTTP durablement ; conserver la même origine et le même chemin pour retrouver les données. Le service worker n'intercepte que les fichiers de l'interface et la page d'accueil de son périmètre. Test navigateur reproductible : `CHROME_PATH=/chemin/vers/chrome npm run test:offline`. L'installation comme application dépend du navigateur et de ses critères ; aucun fonctionnement hors ligne n'est promis avant la première visite ni après suppression du stockage.
 
 ## APK Android de test
 

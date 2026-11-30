@@ -44,6 +44,8 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - run: npm ci
       - run: npm test
+      - name: Test offline web app in Chrome
+        run: CHROME_PATH="$(command -v google-chrome)" npm run test:offline
       - name: Build and verify test APK
         id: apk
         env:

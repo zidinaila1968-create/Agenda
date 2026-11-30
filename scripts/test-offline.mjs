@@ -1,0 +1,69 @@
+// Browser integration test; requires CHROME_PATH (or Google Chrome in /usr/bin).
+import { chromium } from 'playwright-core';
+import { createServer } from 'node:http';
+import { mkdtemp, cp, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve, extname } from 'node:path';
+import assert from 'node:assert/strict';
+
+const root=await mkdtemp(join(tmpdir(),'mes-conges-offline-'));
+await cp('dist',root,{recursive:true});
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};
+const server=createServer(async(req,res)=>{
+  try {
+    const url=new URL(req.url,'http://localhost');
+    if (!url.pathname.startsWith('/agenda/')) {res.writeHead(404).end();return;}
+    const file=resolve(root,decodeURIComponent(url.pathname.slice(8)) || 'index.html');
+    if(!file.startsWith(root+'/')) {res.writeHead(403).end();return;}
+    const content=await readFile(file);
+    res.writeHead(200,{'content-type':types[extname(file)]||'application/octet-stream','cache-control':'no-store'}).end(content);
+  } catch {res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const url=`http://127.0.0.1:${server.address().port}/agenda/`;
+let browser;
+try {
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+  const context=await browser.newContext();
+  let page=await context.newPage();
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(url);
+  await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('service worker non prêt')),15000))]));
+  await page.reload();
+  assert(await page.evaluate(()=>!!navigator.serviceWorker.controller),'le service worker ne contrôle pas la page');
+  await page.getByRole('button',{name:'Paramètres'}).click();
+  await page.getByRole('button',{name:'Modifier la date'}).click();
+  await page.getByLabel('Date de début d’activité').fill('2025-01-01');
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await context.setOffline(true);
+  await page.close();
+  page=await context.newPage();
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(url);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-01-01');
+  await page.getByRole('button',{name:'Paramètres'}).click();
+  await page.getByRole('button',{name:'Modifier la date'}).click();
+  await page.getByLabel('Date de début d’activité').fill('2025-02-01');
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await page.reload();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-02-01');
+  await context.setOffline(false);
+  await page.reload();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-02-01');
+  // Simulate a new deployment; a running tab must stay on the old shell until closed.
+  const worker=await readFile(join(root,'sw.js'),'utf8');
+  await writeFile(join(root,'sw.js'),worker.replace(/mes-conges-app-' \+ "[a-f0-9]+"/,`mes-conges-app-' + "test-update"`));
+  await writeFile(join(root,'index.html'),(await readFile(join(root,'index.html'),'utf8')).replace('</head>','<!-- test-update --></head>'));
+  await page.evaluate(async()=>{const reg=await navigator.serviceWorker.ready;await reg.update();});
+  await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{timeout:15000});
+  assert.equal(await page.evaluate(()=>document.documentElement.outerHTML.includes('test-update')),false);
+  await page.reload();
+  assert.equal(await page.evaluate(()=>document.documentElement.outerHTML.includes('test-update')),false);
+  assert.deepEqual(errors,[]);
+  await context.close();
+  console.log('PASS: installation, usage hors ligne, conservation des données et mise à jour en attente.');
+} finally {
+  if(browser)await browser.close();
+  await new Promise(resolve=>server.close(resolve));
+  await rm(root,{recursive:true,force:true});
+}

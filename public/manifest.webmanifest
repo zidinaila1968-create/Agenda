@@ -1,1 +1,16 @@
-{"name":"Mes Congés","short_name":"Mes Congés","description":"Organisez vos congés et repos compensatoires.","start_url":"/","display":"standalone","background_color":"#faf9f6","theme_color":"#faf9f6","lang":"fr","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+  "name": "Mes Congés",
+  "short_name": "Mes Congés",
+  "description": "Organisez vos congés et repos compensatoires.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#faf9f6",
+  "lang": "fr",
+  "icons": [
+    {"src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}

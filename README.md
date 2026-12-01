@@ -51,6 +51,7 @@ Pendant une session ouverte, la date et les soldes se réactualisent au retour a
 - `src/domain.ts` : règles de calcul, allocations et dates.
 - `src/domain.test.ts`, `src/storage.test.ts`, `src/app.test.tsx`, `src/offline-worker.test.ts` : tests métier, stockage, interface (DOM simulé) et cache du service worker.
 - `scripts/test-offline.mjs` : test de l'installation et de l'usage hors connexion dans Chrome.
+- `android/scripts/test-export-staging.sh` : tests JVM de la préparation et de la vérification des exports Android ; nécessite un JDK et ne remplace pas un test Android.
 - `src/main.tsx` et `src/style.css` : interface React.
 
 ## Prochaines étapes
@@ -74,6 +75,8 @@ Les nouvelles versions sont téléchargées en arrière-plan mais **ne forcent p
 Pour déployer : servir l'ensemble de `dist/` sous un même chemin, sans mettre `sw.js` en cache HTTP durablement ; conserver la même origine et le même chemin pour retrouver les données. Le service worker n'intercepte que les fichiers de l'interface et la page d'accueil de son périmètre. Test navigateur reproductible : `CHROME_PATH=/chemin/vers/chrome npm run test:offline`. L'installation comme application dépend du navigateur et de ses critères ; aucun fonctionnement hors ligne n'est promis avant la première visite ni après suppression du stockage.
 
 ## APK Android de test
+
+Les exports Android JSON, CSV et Excel sont préparés dans un fichier temporaire privé à l'application avant l'ouverture du sélecteur. Si Android recrée l'activité et restaure son état, le document est relu et vérifié (taille et SHA-256) avant écriture ; le fichier temporaire est supprimé à la fin ou à l'annulation. Les fichiers temporaires abandonnés sont supprimés après sept jours lors d'un prochain lancement, sans suppression de l'export actif. Ils ne constituent pas une sauvegarde : si l'état, le fichier privé ou l'application est perdu, il faut recommencer l'export. Une écriture interrompue peut laisser un document de destination incomplet ; un message le signale. En cas de recréation pendant une sélection de fichier d'import, il faut recommencer la sélection. Le contenu temporaire n'est pas chiffré indépendamment du stockage de l'appareil. Ces comportements sont testés au niveau de la logique Java uniquement, pas encore sur appareil ou émulateur.
 
 L'APK publié dans la [préversion GitHub](https://github.com/zidinaila1968-create/Agenda/releases/tag/mes-conges-test) est un **prototype de test**, signé avec un certificat de test généré pour cette compilation, non avec une clé de production. Android 8.0 (API 26) ou plus récent est nécessaire. Il contient l'interface web et n'a pas besoin d'un serveur pour l'afficher. Aucune connexion Google ni synchronisation Drive n'est disponible dans cet APK. Les données sont locales au WebView ; effacer les données de l'application ou la désinstaller peut les supprimer. Exporter une sauvegarde JSON et vérifier qu'elle a bien été enregistrée avant toute désinstallation.
 

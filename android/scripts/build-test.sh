@@ -16,7 +16,7 @@ npm run build
 WORK="$ROOT/.cache/android-test-build"
 rm -rf "$WORK"
 mkdir -p "$WORK/classes" "$WORK/dex" "$WORK/package/assets/web" "$ROOT/release"
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$PLATFORM" -d "$WORK/classes" android/app/src/main/java/tn/mesconges/app/MainActivity.java
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$PLATFORM" -d "$WORK/classes" android/app/src/main/java/tn/mesconges/app/MainActivity.java android/app/src/main/java/tn/mesconges/app/PendingExport.java
 "$BT/d8" --min-api 26 --lib "$PLATFORM" --output "$WORK/dex" $(find "$WORK/classes" -name '*.class' -print)
 "$BT/aapt2" compile --dir android/app/src/main/res -o "$WORK/resources.zip"
 python3 - android/app/src/main/AndroidManifest.xml "$WORK/AndroidManifest.xml" "${ANDROID_VERSION_CODE:-}" <<'PYCODE'

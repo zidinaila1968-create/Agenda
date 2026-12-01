@@ -54,7 +54,9 @@ try {
     assert.equal(await page.evaluate(()=>document.body.style.overflow),'hidden');
     await page.keyboard.press('Escape');assert.equal(await menu.getAttribute('aria-expanded'),'false');
     assert.equal(await page.locator('.sidebar nav').isVisible(),false);
-    await menu.click();await page.getByRole('button',{name:'Fermer le menu'}).click();
+    await menu.click();
+    // The overlay spans the viewport but its centre is covered by the drawer on narrow screens.
+    await page.getByRole('button',{name:'Fermer le menu'}).click({position:{x:viewport.width-3,y:Math.floor(viewport.height/2)}});
     assert.equal(await menu.getAttribute('aria-expanded'),'false');
   }
   for(const name of ['Calendrier','Historique','Congés annuels','Jours fériés','Rapports','Paramètres'])await nav(name);

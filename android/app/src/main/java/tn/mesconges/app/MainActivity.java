@@ -31,10 +31,17 @@ public final class MainActivity extends Activity {
     private static final int CREATE_BACKUP = 92;
     private WebView view;
     private ValueCallback<Uri[]> fileCallback;
-    private byte[] pendingBackup;
+    private PendingExport.Handle pendingBackup;
+    private static final String PENDING_NAME = "pending_export_name";
+    private static final String PENDING_LENGTH = "pending_export_length";
+    private static final String PENDING_HASH = "pending_export_hash";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null && state.containsKey(PENDING_NAME)) {
+            pendingBackup = new PendingExport.Handle(state.getString(PENDING_NAME), state.getInt(PENDING_LENGTH, -1), state.getByteArray(PENDING_HASH));
+        }
+        PendingExport.removeExpired(getFilesDir(), pendingBackup, System.currentTimeMillis());
         view = new WebView(this);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -125,35 +132,58 @@ public final class MainActivity extends Activity {
             runOnUiThread(new Runnable() { public void run() {
                 if (content == null || content.length > 5000000) { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); return; }
                 if (pendingBackup != null) { Toast.makeText(MainActivity.this, "Un enregistrement est déjà en cours.", Toast.LENGTH_LONG).show(); return; }
-                pendingBackup = content;
-                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                intent.setType(mime);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.putExtra(Intent.EXTRA_TITLE, filename);
-                try { startActivityForResult(intent, CREATE_BACKUP); }
-                catch (Exception ex) {
+                try {
+                    pendingBackup = PendingExport.stage(getFilesDir(), content);
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.setType(mime);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.putExtra(Intent.EXTRA_TITLE, filename);
+                    startActivityForResult(intent, CREATE_BACKUP);
+                } catch (Exception ex) {
+                    PendingExport.remove(getFilesDir(), pendingBackup);
                     pendingBackup = null;
-                    Toast.makeText(MainActivity.this, "Impossible d’enregistrer le document.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "Impossible de préparer l’enregistrement. Les données locales sont conservées.", Toast.LENGTH_LONG).show();
                 }
             }});
         }
     }
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (pendingBackup != null) {
+            state.putString(PENDING_NAME, pendingBackup.name);
+            state.putInt(PENDING_LENGTH, pendingBackup.length);
+            state.putByteArray(PENDING_HASH, pendingBackup.sha256);
+        }
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PICK_FILE && fileCallback != null) {
-            fileCallback.onReceiveValue(resultCode == RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);
-            fileCallback = null;
-        } else if (requestCode == CREATE_BACKUP) {
-            byte[] backup = pendingBackup;
-            pendingBackup = null;
-            if (resultCode == RESULT_OK && data != null && data.getData() != null && backup != null) {
-                try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
-                    if (out == null) throw new IOException("Document indisponible");
-                    out.write(backup);
-                    Toast.makeText(this, "Document enregistré.", Toast.LENGTH_LONG).show();
-                } catch (IOException ex) { Toast.makeText(this, "Échec de l’enregistrement.", Toast.LENGTH_LONG).show(); }
+        if (requestCode == PICK_FILE) {
+            if (fileCallback != null) {
+                fileCallback.onReceiveValue(resultCode == RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);
+                fileCallback = null;
+            } else if (resultCode == RESULT_OK) {
+                // A recreated WebView cannot receive the old input callback. Never import silently.
+                Toast.makeText(this, "Sélection interrompue : choisissez à nouveau la sauvegarde.", Toast.LENGTH_LONG).show();
             }
+        } else if (requestCode == CREATE_BACKUP) {
+            PendingExport.Handle handle = pendingBackup;
+            pendingBackup = null;
+            try {
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                    byte[] backup = PendingExport.read(getFilesDir(), handle);
+                    try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                        if (out == null) throw new IOException("Document indisponible");
+                        out.write(backup);
+                    }
+                    Toast.makeText(this, "Document enregistré.", Toast.LENGTH_LONG).show();
+                } else if (resultCode == RESULT_OK) {
+                    throw new IOException("Destination indisponible");
+                }
+            } catch (Exception ex) {
+                Toast.makeText(this, "Échec de l’enregistrement ; le fichier choisi peut être incomplet. Les données locales sont conservées.", Toast.LENGTH_LONG).show();
+            } finally { PendingExport.remove(getFilesDir(), handle); }
         }
     }
 

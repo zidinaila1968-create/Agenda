@@ -6,6 +6,7 @@ import { readStoredData, restoreBackup, saveIfUnchanged, StorageConflict, type S
 import { registerOfflineShell } from './offline';
 import { makeReport, reportCsv } from './reports';
 import { reportXlsx, xlsxMime } from './xlsx';
+import { acquireSessionLock } from './session-lock';
 import './style.css';
 
 type Page='dashboard'|'calendar'|'journal'|'annual'|'holidays'|'reports'|'settings';
@@ -13,6 +14,24 @@ type Modal='leave'|'work'|'shift'|'holiday'|'opening'|'annual'|'start'|'months'|
 function titleCase(s:string){ return s.charAt(0).toUpperCase()+s.slice(1); }
 const dateTime=(d:string)=>fmt(d,{day:'numeric',month:'long',year:'numeric'});
 const months=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+/** Keep the lock for the life of the mounted workspace, not just one write. */
+export function SessionGuard(){
+ const [attempt,setAttempt]=useState(0);
+ const [state,setState]=useState<'checking'|'busy'|'acquired'|'unsupported'>('checking');
+ useEffect(()=>{
+   let cancelled=false,release:(()=>void)|undefined;
+   setState('checking');
+   void acquireSessionLock(navigator.locks).then(result=>{
+     if(result.status==='acquired')release=result.release;
+     if(cancelled){release?.();return;}
+     setState(result.status);
+   });
+   return ()=>{cancelled=true;release?.();};
+ },[attempt]);
+ if(state==='checking')return <main className="recovery-shell"><section className="panel recovery-panel" aria-live="polite"><h1>Ouverture sécurisée</h1><p>Vérification des autres fenêtres…</p></section></main>;
+ if(state==='busy')return <main className="recovery-shell"><section className="panel recovery-panel"><span className="card-icon peach"><ShieldCheck size={22}/></span><h1>Application déjà ouverte</h1><p>Une autre fenêtre utilise déjà les données de cet appareil. Pour éviter deux modifications simultanées, revenez à cette fenêtre ou fermez-la, puis réessayez ici.</p><button className="secondary full" onClick={()=>setAttempt(n=>n+1)}>Réessayer</button></section></main>;
+ return <>{state==='unsupported'&&<div className="lock-warning" role="status">Protection multi-fenêtres indisponible sur cet appareil : ouvrez une seule fenêtre et conservez des sauvegardes.</div>}<React.StrictMode><App/></React.StrictMode></>;
+}
 export function App(){
  const [storage,setStorage] = useState<StorageState>(()=>readStoredData(()=>window.localStorage));
  if(storage.status !== 'ready') return <StorageRecovery state={storage} onReady={()=>setStorage(readStoredData(()=>window.localStorage))} onRetry={()=>setStorage(readStoredData(()=>window.localStorage))}/>;
@@ -218,4 +237,4 @@ function MiniCalendar({month,setMonth,data,selected,onSelect,large=false}:{month
 
 registerOfflineShell();
 const rootElement=document.getElementById('root');
-if(rootElement) createRoot(rootElement).render(<React.StrictMode><App/></React.StrictMode>);
+if(rootElement) createRoot(rootElement).render(<SessionGuard/>);

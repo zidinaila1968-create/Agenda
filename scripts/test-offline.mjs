@@ -51,22 +51,25 @@ try {
   await context.setOffline(false);
   await page.reload();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-02-01');
-  // Two open pages: the stale page must not replace the newer saved value.
+  // Participating tabs cannot edit concurrently. An old version can still write, so the stale check remains essential.
+  await page.getByRole('button',{name:'Paramètres'}).click();
   const stale=await context.newPage();
   stale.on('pageerror',error=>errors.push(error.message));
   await stale.goto(url);
-  await stale.getByRole('button',{name:'Paramètres'}).click();
-  await stale.getByRole('button',{name:'Modifier la date'}).click();
-  await stale.getByLabel('Date de début d’activité').fill('2025-04-01');
-  await page.getByRole('button',{name:'Paramètres'}).click();
+  await stale.getByRole('heading',{name:'Application déjà ouverte'}).waitFor();
+  assert.equal(await stale.getByRole('button',{name:'Paramètres'}).count(),0);
   await page.getByRole('button',{name:'Modifier la date'}).click();
   await page.getByLabel('Date de début d’activité').fill('2025-03-01');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
-  await stale.getByRole('button',{name:'Enregistrer',exact:true}).click();
-  await stale.getByRole('dialog').getByText(/Les données ont changé dans une autre fenêtre/).waitFor();
-  assert.equal(await stale.getByLabel('Date de début d’activité').inputValue(),'2025-04-01');
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-03-01');
-  await stale.close();
+  await page.getByRole('button',{name:'Modifier la date'}).click();
+  await page.getByLabel('Date de début d’activité').fill('2025-04-01');
+  // Simulate a legacy writer which does not participate in Web Locks.
+  await stale.evaluate(()=>{const key='mes-conges-data-v1',data=JSON.parse(localStorage.getItem(key));data.startDate='2025-05-01';localStorage.setItem(key,JSON.stringify(data));});
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await page.getByRole('dialog').getByText(/Les données ont changé dans une autre fenêtre/).waitFor();
+  assert.equal(await page.getByLabel('Date de début d’activité').inputValue(),'2025-04-01');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-05-01');
+  await stale.close();await page.reload();
   await page.getByRole('button',{name:'Rapports'}).click();
   await page.getByText('Rapport annuel',{exact:true}).waitFor();
   const downloaded=page.waitForEvent('download');
@@ -104,6 +107,12 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.outerHTML.includes('test-update')),false);
   await page.reload();
   assert.equal(await page.evaluate(()=>document.documentElement.outerHTML.includes('test-update')),false);
+  await page.getByRole('button',{name:'Rapports'}).waitFor();
+  const nextTab=await context.newPage();await nextTab.goto(url);
+  await nextTab.getByRole('heading',{name:'Application déjà ouverte'}).waitFor();
+  await page.close();await nextTab.getByRole('button',{name:'Réessayer'}).click();
+  await nextTab.getByRole('heading',{name:/Bonjour/}).waitFor();
+  assert.equal(await nextTab.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-05-01');
   assert.deepEqual(errors,[]);
   await context.close();
   // A corrupt-but-parseable dataset must never be silently replaced by an empty profile.
@@ -129,6 +138,14 @@ try {
   await recovery.getByText('Tableau de bord',{exact:true}).first().waitFor();
   assert.equal((await recovery.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')))).leaves.length,0);
   await recoveryContext.close();
+  // Browsers/WebViews without Web Locks remain usable but show the limitation.
+  const fallbackContext=await browser.newContext();
+  const fallback=await fallbackContext.newPage();
+  await fallback.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined}));
+  await fallback.goto(url);
+  await fallback.getByRole('heading',{name:/Bonjour/}).waitFor();
+  assert.match(await fallback.getByRole('status').textContent(),/Protection multi-fenêtres indisponible/);
+  await fallbackContext.close();
   console.log('PASS: installation, usage hors ligne, conservation des données et mise à jour en attente.');
 } finally {
   if(browser)await browser.close();

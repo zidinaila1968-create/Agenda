@@ -81,6 +81,11 @@ try {
   await nav('Historique');await dialog('Modifier le solde initial du 01 mars 2024','correction du solde');
   await nav('Tableau de bord');await dialog('Poser un congé','congé');await dialog('Ajouter des shifts','shifts');
   assert.deepEqual(errors,[]);
+  const locked=await context.newPage();await locked.goto(url);
+  await locked.getByRole('heading',{name:'Application déjà ouverte'}).waitFor();
+  const lockedSize=await locked.evaluate(()=>({screen:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth,body:document.body.scrollWidth}));
+  assert(lockedSize.doc<=lockedSize.screen+1 && lockedSize.body<=lockedSize.screen+1,`${viewport.width}x${viewport.height} lock: horizontal overflow ${JSON.stringify(lockedSize)}`);
+  await locked.getByRole('button',{name:'Réessayer'}).scrollIntoViewIfNeeded();await locked.close();
   await context.close();
   const recoveryContext=await browser.newContext({viewport});const recovery=await recoveryContext.newPage();
   await recovery.addInitScript(()=>localStorage.setItem('mes-conges-data-v1',JSON.stringify({version:1,startDate:'',work:[{id:'w',date:'2025-01-05',type:'sunday',hours:12}],shifts:[{month:'2025-01',count:5}],holidays:[],openings:[],annual:[],leaves:[],dismissed:[]})));

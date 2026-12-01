@@ -90,7 +90,10 @@ try {
   await page.evaluate(()=>{ window.MesCongesAndroid={saveExcel:value=>{window.__excelBase64=value;}}; });
   await page.getByRole('button',{name:'Exporter Excel'}).click();
   const encoded=await page.evaluate(()=>window.__excelBase64);
-  assert.deepEqual(Buffer.from(encoded,'base64'),excelBytes);
+  const bridgeWorkbook=unzipSync(Buffer.from(encoded,'base64'));
+  // ZIP entry timestamps may differ between successive exports; compare the actual files.
+  assert.deepEqual(Object.keys(bridgeWorkbook).sort(),Object.keys(workbook).sort());
+  for(const path of Object.keys(workbook))assert.deepEqual(bridgeWorkbook[path],workbook[path],`Android bridge workbook differs: ${path}`);
   await page.evaluate(()=>{delete window.MesCongesAndroid; delete window.__excelBase64;});
 
   await context.setOffline(false);

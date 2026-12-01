@@ -47,7 +47,17 @@ jobs:
       - name: Test offline web app in Chrome
         run: CHROME_PATH="$(command -v google-chrome)" npm run test:offline
       - name: Test responsive layouts in Chrome
-        run: CHROME_PATH="$(command -v google-chrome)" npm run test:responsive
+        shell: bash
+        run: |
+          set +e
+          CHROME_PATH="$(command -v google-chrome)" npm run test:responsive > "$RUNNER_TEMP/responsive.log" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/responsive.log"
+          if (( code != 0 )); then
+            details=$(tail -c 3000 "$RUNNER_TEMP/responsive.log" | sed ':a;N;$!ba;s/\n/ %0A /g')
+            echo "::error title=Responsive test::$details"
+            exit "$code"
+          fi
       - name: Build and verify test APK
         id: apk
         env:

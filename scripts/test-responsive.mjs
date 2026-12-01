@@ -81,7 +81,16 @@ try {
   await nav('Historique');await dialog('Modifier le solde initial du 01 mars 2024','correction du solde');
   await nav('Tableau de bord');await dialog('Poser un congé','congé');await dialog('Ajouter des shifts','shifts');
   assert.deepEqual(errors,[]);
-  await context.close();console.log(`PASS ${viewport.width}x${viewport.height}`);
+  await context.close();
+  const recoveryContext=await browser.newContext({viewport});const recovery=await recoveryContext.newPage();
+  await recovery.addInitScript(()=>localStorage.setItem('mes-conges-data-v1',JSON.stringify({version:1,startDate:'',work:[{id:'w',date:'2025-01-05',type:'sunday',hours:12}],shifts:[{month:'2025-01',count:5}],holidays:[],openings:[],annual:[],leaves:[],dismissed:[]})));
+  await recovery.goto(url);await recovery.getByRole('alert').waitFor();
+  const recoverySize=await recovery.evaluate(()=>({screen:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth,body:document.body.scrollWidth}));
+  assert(recoverySize.doc<=recoverySize.screen+1 && recoverySize.body<=recoverySize.screen+1,`${viewport.width}x${viewport.height} recovery: horizontal overflow ${JSON.stringify(recoverySize)}`);
+  const exportButton=recovery.getByRole('button',{name:'Exporter les données à préserver'});
+  await exportButton.scrollIntoViewIfNeeded();assert(await exportButton.isVisible());
+  await recovery.getByText('Restaurer une sauvegarde JSON').scrollIntoViewIfNeeded();
+  await recoveryContext.close();console.log(`PASS ${viewport.width}x${viewport.height}`);
  }
 } catch(error) {
  console.error('::error title=Responsive test::'+String(error?.stack||error).replace(/\r?\n/g,' %0A '));

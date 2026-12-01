@@ -21,6 +21,13 @@ describe('préparation de la migration locale',()=>{
   expect(await stageLegacyMigration(db,()=>store)).toEqual({status:'legacy-invalid',raw:'{corrompu'});
   await expect(db.read()).rejects.toThrow();expect(store.value()).toBe('{corrompu');db.close();
  });
+ it('refuse de préparer des données structurellement lisibles mais incohérentes',async()=>{
+  const db=await SyncDatabase.open('a',new IDBFactory()),data=emptyData();
+  data.work=[{id:'w',date:'2025-01-05',type:'sunday',hours:12}];data.shifts=[{month:'2025-01',count:5}];
+  const raw=JSON.stringify(data),store=legacy(raw);
+  expect(await stageLegacyMigration(db,()=>store)).toEqual({status:'legacy-invalid',raw});
+  await expect(db.read()).rejects.toThrow();expect(store.value()).toBe(raw);db.close();
+ });
  it('ne considère pas un ancien profil sans référence comme une migration vérifiée',async()=>{
   const db=await SyncDatabase.open('a',new IDBFactory());await db.initialize(emptyData());
   expect((await stageLegacyMigration(db,()=>legacy(null))).status).toBe('baseline-missing');db.close();

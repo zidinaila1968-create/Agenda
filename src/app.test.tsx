@@ -17,6 +17,13 @@ describe('interface utilisateur',()=>{
   expect(screen.getByText(/n’ont pas été remplacées/)).toBeTruthy();
   expect(localStorage.getItem(STORAGE_KEY)).toBe('{endommagé');
  });
+ it('signale les allocations incohérentes et permet de conserver la copie brute',()=>{
+  const data=emptyData();data.leaves=[{id:'l',start:'2026-01-01',end:'2026-01-01',days:1,comp:1,annual:0,allocations:[{creditId:'opening:absent',kind:'comp',amount:1,label:'Ancien'}]}];
+  const raw=JSON.stringify(data);localStorage.setItem(STORAGE_KEY,raw);render(<App/>);
+  expect(screen.getByRole('alert').textContent).toMatch(/allocations/);
+  expect(screen.getByRole('button',{name:'Exporter les données à préserver'})).toBeTruthy();
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(raw);
+ });
  it('permet de marquer un mois complet non travaillé et de le restaurer',()=>{
   const data=emptyData();data.startDate='2026-01-01';
   localStorage.setItem(STORAGE_KEY,JSON.stringify(data));

@@ -106,6 +106,29 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.outerHTML.includes('test-update')),false);
   assert.deepEqual(errors,[]);
   await context.close();
+  // A corrupt-but-parseable dataset must never be silently replaced by an empty profile.
+  const recoveryContext=await browser.newContext();
+  const recovery=await recoveryContext.newPage();await recovery.goto(url);
+  const original=await recovery.evaluate(()=>{
+    const data={version:1,startDate:'',work:[],shifts:[],holidays:[],openings:[],annual:[],dismissed:[],leaves:[{id:'l',start:'2025-01-01',end:'2025-01-01',days:1,comp:1,annual:0,allocations:[{creditId:'opening:missing',amount:1,label:'Source perdue',kind:'comp'}]}]};
+    const raw=JSON.stringify(data);localStorage.setItem('mes-conges-data-v1',raw);return raw;
+  });
+  await recovery.reload();
+  await recovery.getByText('Protégeons vos données').waitFor();
+  assert.match(await recovery.getByRole('alert').textContent(),/allocations/);
+  const rawDownload=recovery.waitForEvent('download');
+  await recovery.getByRole('button',{name:'Exporter les données à préserver'}).click();
+  assert.equal(await readFile(await (await rawDownload).path(),'utf8'),original);
+  recovery.on('dialog',dialog=>dialog.accept());
+  const fileInput=recovery.locator('input[type=file]');
+  await fileInput.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from(original)});
+  await recovery.locator('.form-error').getByText(/allocations/).waitFor();
+  assert.equal(await recovery.evaluate(()=>localStorage.getItem('mes-conges-data-v1')),original);
+  const valid=JSON.parse(original);valid.leaves=[];
+  await fileInput.setInputFiles({name:'valid.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(valid))});
+  await recovery.getByText('Tableau de bord',{exact:true}).first().waitFor();
+  assert.equal((await recovery.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')))).leaves.length,0);
+  await recoveryContext.close();
   console.log('PASS: installation, usage hors ligne, conservation des données et mise à jour en attente.');
 } finally {
   if(browser)await browser.close();

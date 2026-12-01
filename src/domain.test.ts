@@ -108,3 +108,48 @@ describe('correction des sources compensatoires',()=>{
   expect(credits(next,'2025-02-28').filter(c=>c.kind==='comp')).toHaveLength(0);expect(d.shifts).toHaveLength(2);
  });
 });
+
+describe('intégrité des mouvements lors de la restauration',()=>{
+ it('refuse un jour travaillé compris dans un congé',()=>{
+  const d=base();d.leaves=[buildLeave(d,'2025-02-01',2,2,0,'2025-01-31')];
+  d.work.push({id:'h',date:'2025-02-02',type:'holiday',hours:12,name:'Fête'});
+  expect(()=>validateBackup(d,'2025-02-03')).toThrow(/chevauche/);
+ });
+ it('refuse les dimanches invalides et les conflits entre shifts et journées',()=>{
+  const d=emptyData();d.work=[{id:'w',date:'2025-01-06',type:'sunday',hours:12}];
+  expect(()=>validateBackup(d,'2025-02-01')).toThrow(/dimanche/);
+  d.work[0].date='2025-01-05';d.work[0].hours=6;
+  expect(()=>validateBackup(d,'2025-02-01')).toThrow(/dimanche/);
+  d.work[0].hours=12;d.shifts=[{month:'2025-01',count:0}];
+  expect(()=>validateBackup(d,'2025-02-01')).toThrow(/shifts/);
+  d.work=[{id:'w',date:'2025-01-01',type:'holiday',hours:6}];
+  expect(()=>validateBackup(d,'2025-02-01')).toThrow(/shifts/);
+  d.work[0].hours=12;expect(validateBackup(d,'2025-02-01')).toBe(d);
+ });
+ it('refuse les fêtes personnalisées multiples et les champs texte non textuels',()=>{
+  const d=emptyData();d.holidays=[{id:'a',date:'2025-01-01',name:'A'},{id:'b',date:'2025-01-01',name:'B'}];
+  expect(()=>validateBackup(d,'2025-02-01')).toThrow(/même date/);
+  d.holidays=[];d.work=[{id:'h',date:'2025-01-01',type:'holiday',hours:12,note:{} as string}];
+  expect(()=>validateBackup(d,'2025-02-01')).toThrow(/Format/);
+ });
+ it('continue d’accepter une sauvegarde ancienne sans champs facultatifs',()=>{
+  const d=base();delete d.excludedMonths;delete d.annualExtensions;delete d.suppressedHolidays;delete d.catchupEnabled;
+  expect(validateBackup(d,'2025-02-01')).toBe(d);
+ });
+});
+
+describe('décompte des allocations',()=>{
+ it('agrège les utilisations par source et exclut uniquement le congé en cours de modification',()=>{
+  const d=base();const a=buildLeave(d,'2025-03-01',1,1,0,'2025-02-01');d.leaves.push(a);
+  const b=buildLeave(d,'2025-03-03',2,2,0,'2025-02-01');d.leaves.push(b);
+  expect(credits(d,'2025-02-01').map(c=>[c.id,c.available])).toEqual([['work:a',0],['work:b',1]]);
+  expect(credits(d,'2025-02-01',a.id).map(c=>[c.id,c.available])).toEqual([['work:a',1],['work:b',1]]);
+  expect(validateBackup(d,'2025-02-01')).toBe(d);
+ });
+ it('repère le chevauchement même lorsque les congés sont en ordre inverse',()=>{
+  const d=base();const a=buildLeave(d,'2025-03-01',2,2,0,'2025-02-01');d.leaves.push(a);
+  const b=buildLeave(d,'2025-03-05',1,1,0,'2025-02-01');d.leaves=[b,a];
+  expect(validateBackup(d,'2025-02-01')).toBe(d);
+  b.start='2025-03-02';b.end='2025-03-02';expect(()=>validateBackup(d,'2025-02-01')).toThrow(/Format/);
+ });
+});

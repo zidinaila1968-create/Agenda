@@ -23,8 +23,11 @@ export function fixedHolidays(year: number): Holiday[] { return Object.entries(f
 /** Credits are derived from the source records; usage links remain in the leave journal. */
 export function credits(data: Data, asOf = today(), excludeLeaveId?: string): Credit[] {
   const out: Credit[] = [];
-  const used = (id: string) => data.leaves.filter(l => l.id !== excludeLeaveId).flatMap(l => l.allocations).filter(a => a.creditId === id).reduce((sum,a) => sum + a.amount, 0);
-  for (const w of data.work.filter(w => w.type === 'sunday' && w.date <= asOf && !data.shifts.some(s => s.month === w.date.slice(0,7)))) {
+  const usage=new Map<string,number>();
+  for(const leave of data.leaves) if(leave.id!==excludeLeaveId) for(const a of leave.allocations) usage.set(a.creditId,(usage.get(a.creditId)??0)+a.amount);
+  const used = (id:string) => usage.get(id)??0;
+  const shiftMonths=new Set(data.shifts.map(s=>s.month));
+  for (const w of data.work.filter(w => w.type === 'sunday' && w.date <= asOf && !shiftMonths.has(w.date.slice(0,7)))) {
     const id = `work:${w.id}`; out.push({id, kind:'comp', earned:2, available:2-used(id), order:w.date, label:`Dimanche ${fmt(w.date)}`});
   }
   for (const c of data.openings.filter(c => c.date <= asOf)) { const id=`opening:${c.id}`; out.push({id,kind:'comp',earned:c.days,available:c.days-used(id),order:c.date,label:c.note || `Solde initial · ${fmt(c.date)}`}); }
@@ -90,7 +93,7 @@ export function isData(v: unknown): v is Data {
   const ids = (items: {id:string}[]) => items.every(i=>i && typeof i.id==='string' && !!i.id) && new Set(items.map(i=>i.id)).size===items.length;
   try {
     return ids(d.work) && ids(d.holidays) && ids(d.openings) && ids(d.leaves)
-      && d.work.every(w=>dateValid(w.date) && ['sunday','holiday'].includes(w.type) && [6,12].includes(w.hours))
+      && d.work.every(w=>dateValid(w.date) && ['sunday','holiday'].includes(w.type) && [6,12].includes(w.hours) && (w.name===undefined || typeof w.name==='string') && (w.note===undefined || typeof w.note==='string'))
       && new Set(d.work.map(w=>w.date)).size===d.work.length
       && d.shifts.every(s=>/^\d{4}-(0[1-9]|1[0-2])$/.test(s.month) && Number.isInteger(s.count) && s.count>=0 && s.count<=15)
       && new Set(d.shifts.map(s=>s.month)).size===d.shifts.length
@@ -99,7 +102,7 @@ export function isData(v: unknown): v is Data {
       && d.annual.every(a=>Number.isInteger(a.year) && a.year>=1900 && a.year<=9998 && Number.isFinite(a.days) && a.days>=0 && a.days<=30 && a.days*2===Math.round(a.days*2) && typeof a.extended==='boolean')
       && new Set(d.annual.map(a=>a.year)).size===d.annual.length
       && d.leaves.every(l=>dateValid(l.start) && dateValid(l.end) && Number.isInteger(l.days) && l.days>0 && l.days<=3660 && addDays(l.start,l.days-1)===l.end && Number.isInteger(l.comp) && Number.isInteger(l.annual) && l.comp>=0 && l.annual>=0 && l.comp+l.annual===l.days && Array.isArray(l.allocations) && l.allocations.every(a=>typeof a.creditId==='string' && typeof a.label==='string' && ['comp','annual'].includes(a.kind) && Number.isFinite(a.amount) && a.amount>0) && Math.abs(l.allocations.filter(a=>a.kind==='comp').reduce((n,a)=>n+a.amount,0)-l.comp)<0.00001 && Math.abs(l.allocations.filter(a=>a.kind==='annual').reduce((n,a)=>n+a.amount,0)-l.annual)<0.00001)
-      && !d.leaves.some((a,i)=>d.leaves.some((b,j)=>i<j && a.start<=b.end && b.start<=a.end))
+      && ![...d.leaves].sort((a,b)=>a.start.localeCompare(b.start)).some((leave,i,ordered)=>i>0 && ordered[i-1].end>=leave.start)
       && d.dismissed.every(dateValid)
       && (d.catchupEnabled === undefined || typeof d.catchupEnabled === 'boolean')
       && (d.excludedMonths === undefined || (Array.isArray(d.excludedMonths) && d.excludedMonths.every(m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) && new Set(d.excludedMonths).size === d.excludedMonths.length))
@@ -108,10 +111,36 @@ export function isData(v: unknown): v is Data {
   } catch { return false; }
 }
 
-/** A backup must have a valid shape and no orphaned or overdrawn allocations. */
+/** Rules independent of the clock: incompatible records must not be silently reconciled. */
+export function integrityProblem(data:Data):string | undefined {
+  const holidayDates=new Set<string>();
+  for(const holiday of data.holidays) {
+    if(holidayDates.has(holiday.date)) return 'Plusieurs fêtes personnalisées utilisent la même date.';
+    holidayDates.add(holiday.date);
+  }
+  const shiftMonths=new Set(data.shifts.map(s=>s.month));
+  // Sorted non-overlapping leaves allow a single linear scan without allocating each day.
+  const leaves=[...data.leaves].sort((a,b)=>a.start.localeCompare(b.start));
+  const work=[...data.work].sort((a,b)=>a.date.localeCompare(b.date));
+  let index=0;
+  for(const day of work) {
+    if(day.type==='sunday' && (!isSunday(day.date) || day.hours!==12))
+      return 'Un dimanche travaillé possède une date ou une durée incohérente.';
+    if(shiftMonths.has(day.date.slice(0,7)) && (day.type==='sunday' || day.hours!==12))
+      return 'Un jour travaillé est incompatible avec le régime shifts du même mois.';
+    while(index<leaves.length && leaves[index].end<day.date) index++;
+    if(index<leaves.length && leaves[index].start<=day.date)
+      return 'Un jour travaillé chevauche un congé.';
+  }
+  return undefined;
+}
+
+/** A backup must have a valid shape, consistent records, and backed allocations. */
 export function validateBackup(value: unknown, asOf = today()): Data {
   if (!isData(value)) throw Error('Format de sauvegarde non reconnu.');
-  if (invalidAllocations(value, asOf)) throw Error('La sauvegarde contient des allocations sans solde valide.');
+  const problem=integrityProblem(value);
+  if(problem) throw Error(problem);
+  if (invalidAllocations(value, asOf)) throw Error('La sauvegarde contient des allocations sans solde valide à la date actuelle. Vérifiez aussi la date de l’appareil.');
   return value;
 }
 

@@ -22,6 +22,14 @@ describe('stockage transactionnel pour la future synchronisation',()=>{
   expect(await a.forAccount('account-a').commit(snapshot.revision,emptyData(),'remote')).toBe(false);
   const current=await a.read();expect(current.data.startDate).toBe('2024-01-01');expect(current.baseId).toBeNull();a.close();b.close();
  });
+ it('sérialise deux sauvegardes concurrentes sur la même révision',async()=>{
+  const factory=new IDBFactory(),a=await SyncDatabase.open('test',factory),b=await SyncDatabase.open('test',factory);
+  const original=await a.initialize(emptyData()),one=emptyData(),two=emptyData();one.startDate='2023-01-01';two.startDate='2024-01-01';
+  const result=await Promise.all([a.saveData(original.revision,one),b.saveData(original.revision,two)]);
+  expect(result.filter(Boolean)).toHaveLength(1);
+  const p=await a.read();expect(p.data.startDate).toBe(result[0]?'2023-01-01':'2024-01-01');expect(p.revision).not.toBe(original.revision);
+  a.close();b.close();
+ });
  it('n’inscrit pas de données invalides et laisse intact le profil existant',async()=>{
   const db=await SyncDatabase.open('test',new IDBFactory());const p=await db.initialize(emptyData());
   await expect(db.saveData(p.revision,{version:99} as never)).rejects.toThrow();

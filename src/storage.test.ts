@@ -37,3 +37,27 @@ describe('stockage et récupération', () => {
   });
 
 });
+
+describe('protection des incohérences existantes',()=>{
+ it('préserve la copie brute si un solde manque et bloque la restauration incohérente',()=>{
+  const d=emptyData();d.leaves=[{id:'l',start:'2025-01-01',end:'2025-01-01',days:1,comp:1,annual:0,allocations:[{creditId:'opening:perdu',kind:'comp',amount:1,label:'Solde'}]}];
+  const raw=JSON.stringify(d),store=memory(raw),state=readStoredData(()=>store);
+  expect(state.status).toBe('invalid');if(state.status==='invalid')expect(state.reason).toMatch(/allocations/);
+  expect(store.value()).toBe(raw);
+  expect(()=>restoreBackup(raw,()=>store,raw)).toThrow(/allocations/);
+  expect(store.value()).toBe(raw);
+ });
+ it('préserve les mouvements incompatibles au lieu de les corriger automatiquement',()=>{
+  const d=emptyData();d.work=[{id:'w',date:'2025-01-05',type:'sunday',hours:12}];d.shifts=[{month:'2025-01',count:5}];
+  const raw=JSON.stringify(d),store=memory(raw),state=readStoredData(()=>store);
+  expect(state.status).toBe('invalid');if(state.status==='invalid')expect(state.reason).toMatch(/shifts/);
+  expect(store.value()).toBe(raw);
+ });
+});
+
+it('refuse aussi une écriture normale incohérente avant de toucher le stockage',()=>{
+ const before=JSON.stringify(emptyData()),store=memory(before),bad=emptyData();
+ bad.work=[{id:'w',date:'2025-01-05',type:'sunday',hours:12}];bad.shifts=[{month:'2025-01',count:5}];
+ expect(()=>saveIfUnchanged(bad,before,()=>store)).toThrow(/shifts/);
+ expect(store.value()).toBe(before);
+});

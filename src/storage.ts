@@ -1,10 +1,10 @@
-import { emptyData, isData, validateBackup, type Data } from './domain';
+import { emptyData, validateBackup, type Data } from './domain';
 
 export const STORAGE_KEY = 'mes-conges-data-v1';
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 export type StorageState =
   | { status: 'ready'; data: Data; raw: string | null }
-  | { status: 'invalid'; raw: string }
+  | { status: 'invalid'; raw: string; reason?: string }
   | { status: 'unavailable' };
 
 /** Never turn unreadable existing data into an empty save which could overwrite it. */
@@ -14,7 +14,8 @@ export function readStoredData(getStorage: () => StorageLike): StorageState {
     if (raw === null) return { status: 'ready', data: emptyData(), raw: null };
     try {
       const parsed: unknown = JSON.parse(raw);
-      return isData(parsed) ? { status: 'ready', data: parsed, raw } : { status: 'invalid', raw };
+      try { return { status: 'ready', data: validateBackup(parsed), raw }; }
+      catch (error) { return { status: 'invalid', raw, reason: error instanceof Error ? error.message : 'Données incohérentes.' }; }
     } catch { return { status: 'invalid', raw }; }
   } catch { return { status: 'unavailable' }; }
 }
@@ -36,5 +37,5 @@ export class StorageConflict extends Error {
 export function saveIfUnchanged(next:Data, expectedRaw:string|null, getStorage:()=>StorageLike):string {
   const store=getStorage();
   if(store.getItem(STORAGE_KEY)!==expectedRaw)throw new StorageConflict();
-  const raw=JSON.stringify(next);store.setItem(STORAGE_KEY,raw);return raw;
+  const raw=JSON.stringify(validateBackup(next));store.setItem(STORAGE_KEY,raw);return raw;
 }

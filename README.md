@@ -59,6 +59,10 @@ Finaliser Google Identity et Drive avec une autorisation limitée et une gestion
 
 La page « Rapports » permet de choisir une année. Pour un congé qui traverse le 31 décembre, elle indique le nombre de jours situés dans l'année sélectionnée ; la répartition et les sources affichées concernent le congé entier, pas uniquement sa portion dans l'année. La section des soldes représente la situation au jour courant, toutes années confondues, et indique les sources expirées. Exporter le CSV (séparateur point-virgule, UTF-8 avec BOM) pour l'ouvrir dans un tableur. « Imprimer / PDF » ouvre l'impression du navigateur ou du système Android, qui peut proposer l'enregistrement en PDF ; le choix du service et les résultats dépendent de l'appareil. Ces documents contiennent des données personnelles et ne remplacent pas la sauvegarde JSON destinée à la restauration.
 
+## Adaptation aux écrans
+
+L'interface s'adapte aux téléphones, tablettes et ordinateurs ; les menus et fenêtres peuvent défiler sur les petits écrans. Les très longs textes saisis sont renvoyés à la ligne et le tableau annuel défile horizontalement si nécessaire. Le menu et les fenêtres peuvent être fermés avec Échap. Les tests automatisés Chrome couvrent plusieurs dimensions de 280 à 1920 pixels, y compris un écran bas en mode paysage, mais ne remplacent pas des essais sur les appareils, navigateurs, zooms et tailles de police réels. Pour les exécuter : `CHROME_PATH=/chemin/vers/chrome npm run test:responsive`.
+
 ## Mode web hors connexion (expérimental)
 
 La version web de production enregistre un service worker sur HTTPS (ou localhost) et prépare les fichiers de l'interface dans un cache après une première visite en ligne. Attendre la fin de cette préparation avant de couper la connexion ; elle dépend du navigateur et peut échouer sans avertissement. Aucun solde ni sauvegarde n'est placé dans ce cache : les données restent dans le stockage local. Le cache et les données peuvent être effacés ou évincés ; exporter régulièrement un JSON et vérifier sa présence. Le mode développement Vite n'enregistre pas le service worker. L'APK, qui embarque déjà l'interface, ne l'enregistre pas non plus.

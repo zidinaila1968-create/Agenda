@@ -46,6 +46,8 @@ jobs:
       - run: npm test
       - name: Test offline web app in Chrome
         run: CHROME_PATH="$(command -v google-chrome)" npm run test:offline
+      - name: Test responsive layouts in Chrome
+        run: CHROME_PATH="$(command -v google-chrome)" npm run test:responsive
       - name: Build and verify test APK
         id: apk
         env:

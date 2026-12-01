@@ -7,3 +7,57 @@
 @media(max-width:480px){.heading-actions{width:100%}.heading-actions>*{flex:1}.month-grid{grid-template-columns:repeat(2,1fr)}}
 .report-panel{padding:25px}.report-panel h2{font-family:'Playfair Display',Georgia,serif;font-size:22px;margin:20px 0 5px}.report-panel h3{font-family:'Playfair Display',Georgia,serif;margin:28px 0 8px;font-size:17px}.report-panel p{font-size:11px;line-height:1.6}.report-row{padding:12px 0;border-bottom:1px solid #edf0eb}.report-row strong,.report-row span,.report-row small{display:block}.report-row strong{font-size:12px}.report-row span,.report-row small{color:#819185;font-size:11px;margin-top:4px;line-height:1.5}
 @media print{body{background:white}.sidebar,.topbar,.print-hide{display:none!important}.main{margin:0!important;width:100%!important}.content{padding:0!important;max-width:none!important}.page-heading{margin:0 0 12px!important}.report-panel{border:0;box-shadow:none;padding:0}.report-row{break-inside:avoid}.report-page h3{break-after:avoid}}
+/* Keep user-supplied descriptions and grid items inside narrow screens. */
+.activity-info,.activity-value,.credit-row>div,.report-row,.allocation-list span,.preview span,.notice span,.day-event span{min-width:0;overflow-wrap:anywhere}
+.journal-grid,.lower-grid,.calendar-layout,.settings-grid,.balance-grid,.quick-grid,.form-grid{min-width:0}
+.field input,.field select{min-width:0;max-width:100%}
+.modal-actions{flex-wrap:wrap}
+@media(max-width:800px){
+ .sidebar{height:100dvh;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ .journal-grid,.lower-grid,.calendar-layout,.settings-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:480px){
+ .balance-grid,.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .holiday-row{flex-wrap:wrap;gap:8px}
+ .holiday-row .activity-info{flex:1 1 60%}
+ .toast{left:12px;right:12px;top:70px;max-height:40vh;overflow:auto}
+ .overlay{padding:12px}
+ .modal{padding:18px;max-height:calc(100dvh - 24px)}
+ .modal-actions>button{flex:1 1 120px;white-space:normal}
+}
+.allocation-preview>div{gap:10px}.allocation-preview>div span{min-width:0;overflow-wrap:anywhere}.allocation-preview>div b{flex-shrink:0}
+.sidebar-backdrop{display:none}
+@media(max-width:800px){
+ .sidebar{visibility:hidden}
+ .sidebar.sidebar-open{visibility:visible}
+ .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:3;width:100%;height:100%;background:#1c2e2473}
+}
+@media (prefers-reduced-motion:reduce){.sidebar{transition:none}.quick-card:hover{transform:none}}
+/* Legible controls and comfortable touch targets on compact displays. */
+@media(max-width:800px){
+ .content{padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right));padding-bottom:max(28px,env(safe-area-inset-bottom))}
+ .primary,.secondary,.small-dark{min-height:44px;white-space:normal;text-align:center}
+ .icon-button{min-width:44px;min-height:44px}
+ .calendar-nav button{width:40px;height:40px}
+ .field input,.field select{font-size:16px;min-height:44px}
+ .activity-info small,.credit-row small,.report-row span,.report-row small,.setting-card p,.modal-description,.preview,.allocation-preview,.muted{font-size:12px}
+ .quick-card strong{font-size:12px}.quick-card small{font-size:11px}
+ .card-foot,.bottom-note,.section-top p,.panel-heading p{font-size:11px}
+ .delete-button{min-width:40px;min-height:40px}
+}
+@media(max-width:340px){
+ .balance-grid,.quick-grid{grid-template-columns:minmax(0,1fr)}
+ .combined-card{grid-column:auto}
+ .balance-card{min-height:0}
+ .page-heading h1{font-size:27px}
+ .panel{padding:16px}
+ .modal{padding:16px}
+}
+.table-scroll-hint{display:none}
+@media(max-width:800px){
+ .table-scroll-hint{display:block;margin-top:6px!important}
+ .topbar{padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right));padding-top:env(safe-area-inset-top);height:calc(62px + env(safe-area-inset-top))}
+ .sidebar{padding-top:max(28px,env(safe-area-inset-top));padding-bottom:env(safe-area-inset-bottom)}
+ .overlay{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ .modal{max-height:calc(100dvh - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)))}
+}

@@ -1,13 +1,14 @@
 {
   "name": "mes-conges",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "test": "vitest run",
-    "test:offline": "npm run build && node scripts/test-offline.mjs"
+    "test:offline": "npm run build && node scripts/test-offline.mjs",
+    "test:responsive": "npm run build && node scripts/test-responsive.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

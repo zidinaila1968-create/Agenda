@@ -114,3 +114,28 @@ export function validateBackup(value: unknown, asOf = today()): Data {
   if (invalidAllocations(value, asOf)) throw Error('La sauvegarde contient des allocations sans solde valide.');
   return value;
 }
+
+/** Correct an opening balance only while no leave depends on that source. */
+export function updateOpening(data:Data, id:string, date:string, days:number, note:string, asOf=today()):Data {
+  if(!data.openings.some(c=>c.id===id))throw Error('Solde initial introuvable.');
+  if(data.leaves.some(l=>l.allocations.some(a=>a.creditId==='opening:'+id)))
+    throw Error('Ce solde est lié à un congé. Annulez d’abord les congés concernés.');
+  if(!dateValid(date)||date>asOf||!Number.isInteger(days)||days<1||typeof note!=='string')
+    throw Error('Saisissez une date passée ou actuelle et un nombre entier positif.');
+  return {...data,openings:data.openings.map(c=>c.id===id?{...c,date,days,note:note.trim()}:c)};
+}
+export function removeOpening(data:Data,id:string):Data {
+  if(!data.openings.some(c=>c.id===id))throw Error('Solde initial introuvable.');
+  if(data.leaves.some(l=>l.allocations.some(a=>a.creditId==='opening:'+id)))
+    throw Error('Ce solde est lié à un congé. Annulez d’abord les congés concernés.');
+  return {...data,openings:data.openings.filter(c=>c.id!==id)};
+}
+/** Removing a shift month can alter carry and every later earned shift credit. */
+export function removeShift(data:Data,month:string,asOf=today()):Data {
+  if(!data.shifts.some(s=>s.month===month))throw Error('Mois de shifts introuvable.');
+  if(data.leaves.some(l=>l.allocations.some(a=>a.creditId.startsWith('shift:')&&a.creditId.slice(6)>=month)))
+    throw Error('Des shifts de ce mois ou des mois suivants sont liés à un congé. Annulez d’abord les congés concernés.');
+  const next={...data,shifts:data.shifts.filter(s=>s.month!==month)};
+  if(invalidAllocations(next,asOf))throw Error('Cette modification affecte un congé déjà utilisé.');
+  return next;
+}

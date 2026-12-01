@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, balances, buildLeave, credits, emptyData, holidayName, isSunday, shiftsCarry, updateLeave, validateBackup, type Data } from './domain';
+import { addDays, balances, buildLeave, credits, emptyData, holidayName, isSunday, shiftsCarry, updateLeave, updateOpening, removeOpening, removeShift, validateBackup, type Data } from './domain';
 const base = (): Data => ({...emptyData(), work:[{id:'a',date:'2025-01-05',type:'sunday',hours:12},{id:'b',date:'2025-01-12',type:'sunday',hours:12}]});
 describe('règles métier',()=>{
  it('un dimanche travaillé apporte deux jours',()=>expect(balances(base(),'2025-02-01').comp).toBe(4));
@@ -80,5 +80,31 @@ describe('mois effectivement travaillés',()=>{
   const changed={...d,excludedMonths:['2025-02']};
   expect(()=>validateBackup(changed,'2025-03-31')).toThrow(/allocations/);
   expect(balances(d,'2025-03-31').annual).toBe(0.5);
+ });
+});
+
+
+describe('correction des sources compensatoires',()=>{
+ it('corrige ou supprime un solde initial sans modifier les autres sources',()=>{
+  const d=emptyData();d.openings=[{id:'a',date:'2024-01-01',days:3,note:'Ancien'},{id:'b',date:'2024-03-01',days:2,note:''}];
+  const edited=updateOpening(d,'a','2024-02-01',4,' corrigé ','2025-01-01');
+  expect(edited.openings[0]).toEqual({id:'a',date:'2024-02-01',days:4,note:'corrigé'});
+  expect(d.openings[0].days).toBe(3);expect(removeOpening(edited,'a').openings.map(x=>x.id)).toEqual(['b']);
+ });
+ it('bloque toute correction ou suppression d’un solde initial partiellement utilisé',()=>{
+  const d=emptyData();d.openings=[{id:'a',date:'2024-01-01',days:3,note:''}];
+  d.leaves=[buildLeave(d,'2025-02-01',1,1,0,'2025-01-01')];
+  expect(()=>updateOpening(d,'a','2024-01-01',4,'','2025-01-01')).toThrow(/lié à un congé/);
+  expect(()=>removeOpening(d,'a')).toThrow(/lié à un congé/);expect(d.openings[0].days).toBe(3);
+ });
+ it('ne supprime pas un mois qui modifie un crédit de shifts postérieur consommé',()=>{
+  const d=emptyData();d.shifts=[{month:'2025-01',count:4},{month:'2025-02',count:1}];
+  d.leaves=[buildLeave(d,'2025-03-01',1,1,0,'2025-02-28')];
+  expect(()=>removeShift(d,'2025-01','2025-02-28')).toThrow(/mois suivants/);expect(d.shifts).toHaveLength(2);
+ });
+ it('recalcule le report après retrait d’un mois de shifts non utilisé',()=>{
+  const d=emptyData();d.shifts=[{month:'2025-01',count:4},{month:'2025-02',count:2}];
+  const next=removeShift(d,'2025-01','2025-02-28');expect(shiftsCarry(next)).toBe(2);
+  expect(credits(next,'2025-02-28').filter(c=>c.kind==='comp')).toHaveLength(0);expect(d.shifts).toHaveLength(2);
  });
 });

@@ -26,7 +26,7 @@ try {
   const context=await browser.newContext({viewport});
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
-    const data={version:1,startDate:'2024-01-01',work:[{id:'w',date:'2025-01-05',type:'sunday',hours:12}],shifts:[{month:'2025-02',count:10}],holidays:[{id:'h',date:`${new Date().getFullYear()}-04-01`,name:'FêteExtraordinairementLongue'.repeat(4)}],openings:[{id:'o',date:'2024-01-01',days:5,note:'SoldeLongSansEspace'.repeat(6)}],annual:[{year:2025,days:30,extended:false}],leaves:[{id:'l',start:'2025-02-06',end:'2025-02-08',days:3,comp:3,annual:0,allocations:[{creditId:'opening:o',amount:3,label:'SoldeLongSansEspace'.repeat(6),kind:'comp'}]}],dismissed:[],catchupEnabled:false,excludedMonths:[],annualExtensions:[],suppressedHolidays:[]};
+    const data={version:1,startDate:'2024-01-01',work:[{id:'w',date:'2025-01-05',type:'sunday',hours:12}],shifts:[{month:'2025-02',count:10}],holidays:[{id:'h',date:`${new Date().getFullYear()}-04-01`,name:'FêteExtraordinairementLongue'.repeat(4)}],openings:[{id:'o',date:'2024-01-01',days:5,note:'SoldeLongSansEspace'.repeat(6)},{id:'unused',date:'2024-03-01',days:2,note:'Solde à corriger'}],annual:[{year:2025,days:30,extended:false}],leaves:[{id:'l',start:'2025-02-06',end:'2025-02-08',days:3,comp:3,annual:0,allocations:[{creditId:'opening:o',amount:3,label:'SoldeLongSansEspace'.repeat(6),kind:'comp'}]}],dismissed:[],catchupEnabled:false,excludedMonths:[],annualExtensions:[],suppressedHolidays:[]};
     localStorage.setItem('mes-conges-data-v1',JSON.stringify(data));
   });
   await page.goto(url);await page.getByRole('heading',{name:/Bonjour/}).waitFor();
@@ -78,6 +78,7 @@ try {
   await dialog('Modifier la date','date');
   await nav('Congés annuels');await dialog('Mois travaillés','mois');await dialog('Ajouter un solde','solde');
   await nav('Jours fériés');await dialog('Ajouter une fête','fête');
+  await nav('Historique');await dialog('Modifier le solde initial du 01 mars 2024','correction du solde');
   await nav('Tableau de bord');await dialog('Poser un congé','congé');await dialog('Ajouter des shifts','shifts');
   assert.deepEqual(errors,[]);
   await context.close();console.log(`PASS ${viewport.width}x${viewport.height}`);

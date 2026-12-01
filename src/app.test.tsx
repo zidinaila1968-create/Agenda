@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { App } from './main';
 import { buildLeave, credits, emptyData, holidayName } from './domain';
 import { STORAGE_KEY } from './storage';
@@ -120,6 +120,35 @@ describe('interface utilisateur',()=>{
   expect(screen.getAllByText(/Les données ont changé dans une autre fenêtre/).length).toBeGreaterThan(0);
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).startDate).toBe('2025-01-01');
   expect((screen.getByLabelText('Date de début d’activité') as HTMLInputElement).value).toBe('2024-01-01');
+ });
+
+ it('corrige et supprime un solde initial non lié',()=>{
+  const data=emptyData();data.openings=[{id:'a',date:'2024-01-01',days:3,note:'Ancien'}];localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  vi.spyOn(window,'confirm').mockReturnValue(true);render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Historique'}));fireEvent.click(screen.getByRole('button',{name:/Modifier le solde initial du/}));
+  fireEvent.change(screen.getByLabelText('Nombre de jours'),{target:{value:'4'}});fireEvent.click(screen.getByRole('button',{name:'Enregistrer le solde'}));
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).openings[0].days).toBe(4);
+  fireEvent.click(screen.getByRole('button',{name:/Supprimer le solde initial du/}));
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).openings).toEqual([]);
+ });
+ it('refuse de modifier ou supprimer un solde initial lié à un congé',()=>{
+  const data=emptyData();data.openings=[{id:'a',date:'2024-01-01',days:3,note:'Ancien'}];
+  data.leaves=[buildLeave(data,'2026-12-01',1,1,0,'2026-11-30')];localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  render(<App/>);fireEvent.click(screen.getByRole('button',{name:'Historique'}));
+  fireEvent.click(screen.getByRole('button',{name:/Modifier le solde initial du/}));expect(screen.getByText(/Ce solde est lié à un congé/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:/Supprimer le solde initial du/}));expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).openings).toHaveLength(1);
+ });
+ it('désactive un mois de shifts non utilisé après confirmation',()=>{
+  const data=emptyData();data.shifts=[{month:'2026-02',count:5}];localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  vi.spyOn(window,'confirm').mockReturnValue(true);render(<App/>);fireEvent.click(screen.getByRole('button',{name:'Historique'}));
+  fireEvent.click(screen.getByRole('button',{name:/Désactiver les shifts de février 2026/}));
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).shifts).toEqual([]);
+ });
+ it('actualise le solde expiré lorsque la date change sans rechargement',()=>{
+  vi.setSystemTime(new Date('2026-12-31T22:59:30Z'));
+  const data=emptyData();data.annual=[{year:2025,days:10,extended:false}];localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  const {container}=render(<App/>);expect(container.querySelector('.annual-card .big-number')?.textContent).toContain('10');
+  act(()=>{vi.advanceTimersByTime(60000);});expect(container.querySelector('.annual-card .big-number')?.textContent).toContain('0');
  });
 
 });

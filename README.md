@@ -22,11 +22,11 @@ Ouvrir l'adresse indiquée par Vite. Le serveur de développement écoute sur `0
 Inclus :
 - tableau de bord, calendrier mensuel, historique et suivi des sources utilisées ;
 - dimanche ordinaire de 12 h = 2 jours ; jour férié travaillé enregistré sans crédit de dimanche ;
-- shifts mensuels (0 à 15), crédit d'un jour par tranche de 5 et report chronologique des shifts restants ;
+- shifts mensuels (0 à 15), crédit d'un jour par tranche de 5 et report chronologique des shifts restants ; possibilité de désactiver un mois si aucun congé lié n'est affecté ;
 - congé calendaire à jours entiers, répartition personnalisée entre deux soldes et réservation par ordre d'ancienneté ;
 - calcul annuel de 2,5 jours par mois complet terminé à partir de la date de début, avec possibilité de marquer les mois non travaillés, soldes annuels saisis manuellement, dates d'expiration et prolongation ;
 - rappel à l'ouverture pour les jours concernés, rattrapage facultatif des sept jours précédents, alerte de fin de validité ;
-- sauvegarde JSON manuelle avec contrôle des allocations avant remplacement ; récupération sans écrasement si le stockage local est illisible ;
+- sauvegarde JSON manuelle avec contrôle des allocations avant remplacement ; récupération sans écrasement si le stockage local est illisible ; correction ou suppression protégée des soldes initiaux non liés ;
 - modification d'un congé avec prévisualisation et recalcul des sources, ou rejet sans changer l'ancien congé ;
 - cache hors connexion expérimental de l’interface web après une première visite en ligne, sur navigateur compatible ;
 - rapport annuel avec détails des congés, jours travaillés, shifts et sources ; export CSV compatible tableur et impression / enregistrement PDF par le système ;
@@ -42,7 +42,7 @@ Inclus :
 - Les prolongations créées par les anciennes versions pouvaient figer le droit annuel calculé comme une saisie manuelle : vérifiez ces années et corrigez si nécessaire. Une ancienne version ne comprend pas les exclusions de mois, les prolongations et les fêtes masquées des nouvelles versions : ne pas réimporter cette sauvegarde dans une version antérieure.
 - Une date de début très ancienne au-delà de 100 ans ne déclenche pas de calcul automatique. Les dates sont interprétées selon le fuseau Africa/Tunis pour la date du jour et comme dates civiles pour les opérations.
 
-Les états et les soldes sont calculés à partir des mouvements ; les consommations conservent leurs références aux sources. Une réservation consomme les droits déjà disponibles à la date de confirmation. Les congés dont les périodes se chevauchent sont refusés.
+Pendant une session ouverte, la date et les soldes se réactualisent au retour au premier plan ou au plus tard après une minute pendant que l'application s'exécute (les navigateurs peuvent suspendre les minuteries en arrière-plan). Les états et les soldes sont calculés à partir des mouvements ; les consommations conservent leurs références aux sources. Une réservation consomme les droits déjà disponibles à la date de confirmation. Les congés dont les périodes se chevauchent sont refusés.
 
 ## Structure
 

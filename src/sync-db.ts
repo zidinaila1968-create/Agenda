@@ -1,15 +1,15 @@
 import { validateBackup, type Data } from './domain';
 import type { LocalSyncStore } from './sync-runner';
 
-type Profile = {key:'profile';data:Data;baseId:string|null;accountId:string|null;revision:string};
+export type Profile = {key:'profile';data:Data;baseId:string|null;accountId:string|null;revision:string;legacyRaw?:string|null};
 const PROFILE='profile';
 const revision=()=>crypto.randomUUID();
 function checkRecord(value:unknown):Profile {
   if(!value||typeof value!=='object')throw Error('Données locales de synchronisation illisibles.');
   const v=value as Partial<Profile>;
   if(v.key!==PROFILE || typeof v.revision!=='string' || !v.revision ||
-    !(v.baseId===null||typeof v.baseId==='string') || !(v.accountId===null||typeof v.accountId==='string'))throw Error('Données locales de synchronisation illisibles.');
-  return {key:PROFILE,data:validateBackup(v.data),baseId:v.baseId,accountId:v.accountId,revision:v.revision};
+    !(v.baseId===null||typeof v.baseId==='string') || !(v.accountId===null||typeof v.accountId==='string') || !(v.legacyRaw===undefined||v.legacyRaw===null||typeof v.legacyRaw==='string'))throw Error('Données locales de synchronisation illisibles.');
+  return {key:PROFILE,data:validateBackup(v.data),baseId:v.baseId,accountId:v.accountId,revision:v.revision,...(v.legacyRaw===undefined?{}:{legacyRaw:v.legacyRaw})};
 }
 function accountValid(account:string){return typeof account==='string' && account.length>0 && account.length<=256;}
 
@@ -43,6 +43,16 @@ export class SyncDatabase {
       const get=store.get(PROFILE);get.onsuccess=()=>{try{
         if(get.result!==undefined){done(checkRecord(get.result));return;}
         const p:Profile={key:PROFILE,data:safe,baseId:null,accountId:null,revision:revision()};store.add(p);done(p);
+      }catch(e){fail(e);}};
+    });
+  }
+  /** Stages a legacy copy and its exact baseline atomically, without touching localStorage. */
+  initializeFromLegacy(data:Data,legacyRaw:string|null):Promise<Profile>{
+    const safe=validateBackup(data);
+    return this.transaction('readwrite',(store,done,fail)=>{
+      const get=store.get(PROFILE);get.onsuccess=()=>{try{
+        if(get.result!==undefined){done(checkRecord(get.result));return;}
+        const p:Profile={key:PROFILE,data:safe,baseId:null,accountId:null,revision:revision(),legacyRaw};store.add(p);done(p);
       }catch(e){fail(e);}};
     });
   }

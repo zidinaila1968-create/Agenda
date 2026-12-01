@@ -50,6 +50,22 @@ try {
   await context.setOffline(false);
   await page.reload();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-02-01');
+  // Two open pages: the stale page must not replace the newer saved value.
+  const stale=await context.newPage();
+  stale.on('pageerror',error=>errors.push(error.message));
+  await stale.goto(url);
+  await stale.getByRole('button',{name:'Paramètres'}).click();
+  await stale.getByRole('button',{name:'Modifier la date'}).click();
+  await stale.getByLabel('Date de début d’activité').fill('2025-04-01');
+  await page.getByRole('button',{name:'Paramètres'}).click();
+  await page.getByRole('button',{name:'Modifier la date'}).click();
+  await page.getByLabel('Date de début d’activité').fill('2025-03-01');
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await stale.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await stale.getByRole('dialog').getByText(/Les données ont changé dans une autre fenêtre/).waitFor();
+  assert.equal(await stale.getByLabel('Date de début d’activité').inputValue(),'2025-04-01');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-03-01');
+  await stale.close();
   await page.getByRole('button',{name:'Rapports'}).click();
   await page.getByText('Rapport annuel',{exact:true}).waitFor();
   const downloaded=page.waitForEvent('download');

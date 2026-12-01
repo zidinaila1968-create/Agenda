@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyData } from './domain';
-import { readStoredData, restoreBackup, STORAGE_KEY } from './storage';
+import { readStoredData, restoreBackup, saveIfUnchanged, STORAGE_KEY } from './storage';
 
 function memory(initial: string | null) {
   let raw=initial;
@@ -27,4 +27,13 @@ describe('stockage et récupération', () => {
   it('ne prétend pas avoir restauré si le stockage refuse l’écriture', () => {
     expect(()=>restoreBackup(JSON.stringify(emptyData()),()=>({getItem:()=>null,setItem:()=>{throw Error('quota')}}))).toThrow('quota');
   });
+  it('refuse les écritures et restaurations si une autre fenêtre a modifié le stockage',()=>{
+    const store=memory(JSON.stringify(emptyData()));const before=store.value();
+    const other=emptyData();other.startDate='2025-01-01';store.setItem(STORAGE_KEY,JSON.stringify(other));
+    const next=emptyData();next.startDate='2024-01-01';
+    expect(()=>saveIfUnchanged(next,before,()=>store)).toThrow(/autre fenêtre/);
+    expect(()=>restoreBackup(JSON.stringify(next),()=>store,before)).toThrow(/autre fenêtre/);
+    expect(JSON.parse(store.value()!).startDate).toBe('2025-01-01');
+  });
+
 });

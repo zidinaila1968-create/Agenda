@@ -110,4 +110,16 @@ describe('interface utilisateur',()=>{
   expect(screen.getByText('Rapport 2026')).toBeTruthy();expect(screen.getByText(/5 shifts · 1 j compensatoire/)).toBeTruthy();
  });
 
+ it('ne remplace pas une modification provenant d’une autre fenêtre',()=>{
+  const data=emptyData();localStorage.setItem(STORAGE_KEY,JSON.stringify(data));render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Paramètres'}));
+  fireEvent.click(screen.getByRole('button',{name:'Modifier la date'}));
+  fireEvent.change(screen.getByLabelText('Date de début d’activité'),{target:{value:'2024-01-01'}});
+  const other=emptyData();other.startDate='2025-01-01';localStorage.setItem(STORAGE_KEY,JSON.stringify(other));
+  fireEvent.click(screen.getByRole('button',{name:'Enregistrer'}));
+  expect(screen.getAllByText(/Les données ont changé dans une autre fenêtre/).length).toBeGreaterThan(0);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).startDate).toBe('2025-01-01');
+  expect((screen.getByLabelText('Date de début d’activité') as HTMLInputElement).value).toBe('2024-01-01');
+ });
+
 });

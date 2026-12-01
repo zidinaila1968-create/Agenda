@@ -81,4 +81,7 @@ try {
   assert.deepEqual(errors,[]);
   await context.close();console.log(`PASS ${viewport.width}x${viewport.height}`);
  }
+} catch(error) {
+ console.error('::error title=Responsive test::'+String(error?.stack||error).replace(/\r?\n/g,' %0A '));
+ throw error;
 } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}

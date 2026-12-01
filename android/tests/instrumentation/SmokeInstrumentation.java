@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONObject;
 
 /** Android-only smoke test; deliberately synthetic picker result, no real Google access. */
 public final class SmokeInstrumentation extends Instrumentation {
@@ -42,6 +43,11 @@ public final class SmokeInstrumentation extends Instrumentation {
         runOnMainSync(new Runnable(){public void run(){web.evaluateJavascript(code,new ValueCallback<String>(){public void onReceiveValue(String value){result.set(value);done.countDown();}});}});
         check(done.await(10,TimeUnit.SECONDS),"JavaScript callback timed out");return result.get();
     }
+    private void waitForJs(WebView web, String expression, String message) throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+15000;
+        while(SystemClock.elapsedRealtime()<deadline){if("true".equals(js(web,expression)))return;SystemClock.sleep(100);}
+        throw new AssertionError(message);
+    }
     private void test() throws Exception {
         Intent launch=new Intent(Intent.ACTION_MAIN).setClassName("tn.mesconges.app","tn.mesconges.app.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         final Activity first=startActivitySync(launch);check(first!=null,"Main activity not launched");
@@ -52,9 +58,15 @@ public final class SmokeInstrumentation extends Instrumentation {
             SystemClock.sleep(250);
         }
         check(ready,"Bundled interface did not load");
-        // Exercise the actual JavaScript bridge; the picker opens as it does in the app.
-        final String content="{\"test\":\"export through Android\"}";
-        js(web,"window.MesCongesAndroid.saveBackup('{\\\"test\\\":\\\"export through Android\\\"}'); true;");
+        // Exercise actual app navigation, editing, persistent storage and the JSON export button.
+        js(web,"Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Paramètres').click(); true;");
+        waitForJs(web,"Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Modifier la date')","Settings did not open");
+        js(web,"Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Modifier la date').click(); true;");
+        waitForJs(web,"!!document.querySelector('.modal input[type=date]')","Date dialog did not open");
+        js(web,"(()=>{let e=document.querySelector('.modal input[type=date]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'2025-01-01');e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+        js(web,"Array.from(document.querySelectorAll('.modal button')).find(b=>b.textContent.trim()==='Enregistrer').click(); true;");
+        waitForJs(web,"JSON.parse(localStorage.getItem('mes-conges-data-v1')||'{}').startDate==='2025-01-01'","Date was not persisted");
+        js(web,"Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Exporter JSON').click(); true;");
         deadline=SystemClock.elapsedRealtime()+15000;
         while(fieldOnMain(first,"pendingBackup")==null && SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(100);
         check(fieldOnMain(first,"pendingBackup")!=null,"Export was not staged");
@@ -81,7 +93,8 @@ public final class SmokeInstrumentation extends Instrumentation {
                 check(fieldOnMain(second,"pendingBackup")==null,"Pending export not cleared");
                 ByteArrayOutputStream output=new ByteArrayOutputStream();
                 try(InputStream in=resolver.openInputStream(destination)){check(in!=null,"Could not read exported document");byte[] buffer=new byte[1024];int n;while((n=in.read(buffer))!=-1)output.write(buffer,0,n);}
-                check(content.equals(new String(output.toByteArray(),StandardCharsets.UTF_8)),"Exported content differs");
+                JSONObject exported=new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8));
+                check("2025-01-01".equals(exported.optString("startDate")),"Exported data differs from the saved data");
             } finally {resolver.delete(destination,null,null);}
         } finally {application.unregisterActivityLifecycleCallbacks(callback);}
     }

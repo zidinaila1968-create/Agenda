@@ -29,7 +29,7 @@ Inclus :
 - sauvegarde JSON manuelle avec contrôle des allocations avant remplacement ; récupération sans écrasement si le stockage local est illisible ; correction ou suppression protégée des soldes initiaux non liés ;
 - modification d'un congé avec prévisualisation et recalcul des sources, ou rejet sans changer l'ancien congé ;
 - cache hors connexion expérimental de l’interface web après une première visite en ligne, sur navigateur compatible ;
-- rapport annuel avec détails des congés, jours travaillés, shifts et sources ; export CSV compatible tableur et impression / enregistrement PDF par le système ;
+- rapport annuel avec détails des congés, jours travaillés, shifts et sources ; export Excel (.xlsx), CSV compatible tableur et impression / enregistrement PDF par le système ;
 - fêtes personnalisables et dates fixes indicatives masquables par année, sous réserve qu’aucun jour travaillé ne leur soit lié.
 
 ### Limites importantes
@@ -37,7 +37,7 @@ Inclus :
 - **La connexion Google et la synchronisation/backup Google Drive ne sont pas encore implémentés.** La version actuelle est locale et ne sépare pas les données par compte. Ne pas utiliser sur un appareil partagé. Aucun OAuth client ID ni identifiant de service n'est inclus.
 - Le calcul annuel suppose par défaut que tous les mois complets ont été travaillés. Les mois non travaillés doivent être exclus manuellement via « Mois travaillés » ; ils ne sont pas détectés automatiquement. Un droit annuel saisi manuellement remplace le calcul mensuel pour l'année concernée.
 - Les jours fériés fixes proposés sont indicatifs et **non actualisés par un service officiel**. Ils peuvent être masqués par année ; les fêtes religieuses et exceptionnelles doivent être saisies et vérifiées manuellement. Il ne s'agit pas d'un avis juridique.
-- Le rapport peut être exporté en CSV ou imprimé en PDF via le navigateur / système ; ce n'est pas un fichier Excel natif. L'export et l'impression Android n'ont pas encore été testés sur appareil. La synchronisation en arrière-plan n'est pas disponible. Le mode hors connexion web dépend du navigateur et de son stockage : il n'est pas garanti, notamment en navigation privée ou après effacement/éviction du cache.
+- Le rapport peut être exporté en Excel (.xlsx) ou CSV, ou imprimé en PDF via le navigateur / système. L'export et l'impression Android n'ont pas encore été testés sur appareil. La synchronisation en arrière-plan n'est pas disponible. Le mode hors connexion web dépend du navigateur et de son stockage : il n'est pas garanti, notamment en navigation privée ou après effacement/éviction du cache.
 - Les corrections susceptibles d'affecter des congés déjà liés sont volontairement bloquées plutôt que de modifier silencieusement leur historique. Certaines règles pour des corrections rétroactives restent à préciser.
 - Les prolongations créées par les anciennes versions pouvaient figer le droit annuel calculé comme une saisie manuelle : vérifiez ces années et corrigez si nécessaire. Une ancienne version ne comprend pas les exclusions de mois, les prolongations et les fêtes masquées des nouvelles versions : ne pas réimporter cette sauvegarde dans une version antérieure.
 - Une date de début très ancienne au-delà de 100 ans ne déclenche pas de calcul automatique. Les dates sont interprétées selon le fuseau Africa/Tunis pour la date du jour et comme dates civiles pour les opérations.
@@ -57,7 +57,7 @@ Finaliser Google Identity et Drive avec une autorisation limitée et une gestion
 
 ## Rapports
 
-La page « Rapports » permet de choisir une année. Pour un congé qui traverse le 31 décembre, elle indique le nombre de jours situés dans l'année sélectionnée ; la répartition et les sources affichées concernent le congé entier, pas uniquement sa portion dans l'année. La section des soldes représente la situation au jour courant, toutes années confondues, et indique les sources expirées. Exporter le CSV (séparateur point-virgule, UTF-8 avec BOM) pour l'ouvrir dans un tableur. « Imprimer / PDF » ouvre l'impression du navigateur ou du système Android, qui peut proposer l'enregistrement en PDF ; le choix du service et les résultats dépendent de l'appareil. Ces documents contiennent des données personnelles et ne remplacent pas la sauvegarde JSON destinée à la restauration.
+La page « Rapports » permet de choisir une année. Pour un congé qui traverse le 31 décembre, elle indique le nombre de jours situés dans l'année sélectionnée ; la répartition et les sources affichées concernent le congé entier, pas uniquement sa portion dans l'année. La section des soldes représente la situation au jour courant, toutes années confondues, et indique les sources expirées. Exporter le fichier Excel (.xlsx) pour obtenir quatre feuilles (congés, travail, shifts et sources) ; les dates y sont conservées en texte ISO. Le CSV (séparateur point-virgule, UTF-8 avec BOM) est également disponible. Sur Android, l'export Excel est limité à 3,75 Mo avant encodage. « Imprimer / PDF » ouvre l'impression du navigateur ou du système Android, qui peut proposer l'enregistrement en PDF ; le choix du service et les résultats dépendent de l'appareil. Ces documents contiennent des données personnelles et ne remplacent pas la sauvegarde JSON destinée à la restauration.
 
 ## Adaptation aux écrans
 

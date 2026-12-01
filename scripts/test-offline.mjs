@@ -5,6 +5,7 @@ import { mkdtemp, cp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, extname } from 'node:path';
 import assert from 'node:assert/strict';
+import { unzipSync, strFromU8 } from 'fflate';
 
 const root=await mkdtemp(join(tmpdir(),'mes-conges-offline-'));
 await cp('dist',root,{recursive:true});
@@ -72,6 +73,24 @@ try {
   await page.getByRole('button',{name:'Exporter CSV'}).click();
   const download=await downloaded;
   assert.match(await readFile(await download.path(),'utf8'),/Rapport Mes Congés/);
+  await context.setOffline(true);
+  const excelPromise=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Exporter Excel'}).click();
+  const excel=await excelPromise;
+  assert.match(excel.suggestedFilename(),/\.xlsx$/);
+  const excelBytes=await readFile(await excel.path());
+  const workbook=unzipSync(excelBytes);
+  assert.match(strFromU8(workbook['xl/workbook.xml']),/name="Congés"/);
+  assert.match(strFromU8(workbook['xl/worksheets/sheet1.xml']),/Rapport Mes Congés/);
+  if(process.env.XLSX_OUTPUT) await writeFile(process.env.XLSX_OUTPUT,excelBytes);
+  // Exercise the browser side of the Android bridge; this is not a real WebView/device test.
+  await page.evaluate(()=>{ window.MesCongesAndroid={saveExcel:value=>{window.__excelBase64=value;}}; });
+  await page.getByRole('button',{name:'Exporter Excel'}).click();
+  const encoded=await page.evaluate(()=>window.__excelBase64);
+  assert.deepEqual(Buffer.from(encoded,'base64'),excelBytes);
+  await page.evaluate(()=>{delete window.MesCongesAndroid; delete window.__excelBase64;});
+
+  await context.setOffline(false);
   await page.emulateMedia({media:'print'});
   assert.equal(await page.locator('.sidebar').isVisible(),false);
   const pdf=await page.pdf();assert.equal(pdf.subarray(0,4).toString(),'%PDF');

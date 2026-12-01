@@ -18,6 +18,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.util.Base64;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -30,7 +31,7 @@ public final class MainActivity extends Activity {
     private static final int CREATE_BACKUP = 92;
     private WebView view;
     private ValueCallback<Uri[]> fileCallback;
-    private String pendingBackup;
+    private byte[] pendingBackup;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -95,10 +96,21 @@ public final class MainActivity extends Activity {
 
     private final class BackupBridge {
         @JavascriptInterface public void saveBackup(final String json) {
-            createDocument(json, "application/json", "mes-conges-sauvegarde.json");
+            createDocument(json == null ? null : json.getBytes(StandardCharsets.UTF_8), "application/json", "mes-conges-sauvegarde.json");
         }
         @JavascriptInterface public void saveReport(final String csv) {
-            createDocument(csv, "text/csv", "mes-conges-rapport.csv");
+            createDocument(csv == null ? null : csv.getBytes(StandardCharsets.UTF_8), "text/csv", "mes-conges-rapport.csv");
+        }
+        @JavascriptInterface public void saveExcel(final String encoded) {
+            if (encoded == null || encoded.length() > 5000000) {
+                runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); }});
+                return;
+            }
+            try {
+                createDocument(Base64.decode(encoded, Base64.NO_WRAP), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "mes-conges-rapport.xlsx");
+            } catch (IllegalArgumentException ex) {
+                runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, "Document Excel invalide.", Toast.LENGTH_LONG).show(); }});
+            }
         }
         @JavascriptInterface public void printReport() {
             runOnUiThread(new Runnable() { public void run() {
@@ -109,9 +121,9 @@ public final class MainActivity extends Activity {
                 } catch (Exception ex) { Toast.makeText(MainActivity.this, "Impression indisponible sur cet appareil.", Toast.LENGTH_LONG).show(); }
             }});
         }
-        private void createDocument(final String content, final String mime, final String filename) {
+        private void createDocument(final byte[] content, final String mime, final String filename) {
             runOnUiThread(new Runnable() { public void run() {
-                if (content == null || content.length() > 5000000) { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); return; }
+                if (content == null || content.length > 5000000) { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); return; }
                 if (pendingBackup != null) { Toast.makeText(MainActivity.this, "Un enregistrement est déjà en cours.", Toast.LENGTH_LONG).show(); return; }
                 pendingBackup = content;
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -133,12 +145,12 @@ public final class MainActivity extends Activity {
             fileCallback.onReceiveValue(resultCode == RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);
             fileCallback = null;
         } else if (requestCode == CREATE_BACKUP) {
-            String backup = pendingBackup;
+            byte[] backup = pendingBackup;
             pendingBackup = null;
             if (resultCode == RESULT_OK && data != null && data.getData() != null && backup != null) {
                 try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
                     if (out == null) throw new IOException("Document indisponible");
-                    out.write(backup.getBytes(StandardCharsets.UTF_8));
+                    out.write(backup);
                     Toast.makeText(this, "Document enregistré.", Toast.LENGTH_LONG).show();
                 } catch (IOException ex) { Toast.makeText(this, "Échec de l’enregistrement.", Toast.LENGTH_LONG).show(); }
             }

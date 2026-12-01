@@ -44,9 +44,9 @@ describe('orchestration de synchronisation',()=>{
  });
  it('résout explicitement un conflit sans détruire ses branches',async()=>{
   const local=new Local(),remote=new Remote();local.change();remote.items=[item(1),item(2,[1],'2025-01-01'),item(3,[1],'2023-01-01')];
-  const out=await resolveConflict(local,remote,String(local.revision),[id(2),id(3)],id(2),()=>id(4));
+  let n=4;const out=await resolveConflict(local,remote,String(local.revision),[id(2),id(3)],id(2),()=>id(n++));
   expect(out).toEqual({type:'synced',action:'downloaded'});expect(local.data.startDate).toBe('2025-01-01');
-  expect(remote.items).toHaveLength(4);expect(remote.items[3].parents).toEqual([id(2),id(3)]);
+  expect(remote.items).toHaveLength(5);expect(remote.items[3].data.startDate).toBe('2024-01-01');expect(remote.items[4].parents).toEqual([id(2),id(3),id(4)]);
  });
  it('refuse de résoudre si les données locales ou les têtes ont changé depuis la décision',async()=>{
   const local=new Local(),remote=new Remote();remote.items=[item(1)];
@@ -59,6 +59,34 @@ describe('orchestration de synchronisation',()=>{
   const local=new Local(),remote=new Remote();local.change();remote.items=[item(1,[],'2025-01-01')];remote.failAfterCreate=true;
   expect(await resolveConflict(local,remote,String(local.revision),[id(1)],id(1),()=>id(2))).toMatchObject({type:'remote-unconfirmed'});
   expect(local.data.startDate).toBe('2024-01-01');expect(local.baseId).toBeNull();
+ });
+
+ it('conserve la copie locale même en première synchronisation si on choisit la version distante',async()=>{
+  const local=new Local(),remote=new Remote();local.change();remote.items=[item(1,[],'2025-01-01')];let n=2;
+  expect(await resolveConflict(local,remote,String(local.revision),[id(1)],id(1),()=>id(n++))).toEqual({type:'synced',action:'downloaded'});
+  expect(remote.items[1].data.startDate).toBe('2024-01-01');expect(remote.items[1].parents).toEqual([]);
+  expect(remote.items[2].parents).toEqual([id(1),id(2)]);expect(local.data.startDate).toBe('2025-01-01');
+ });
+ it('ne poursuit pas la résolution si une nouvelle branche apparaît pendant la copie locale',async()=>{
+  const local=new Local(),remote=new Remote();local.baseId=id(1);local.change();remote.items=[item(1),item(2,[1],'2025-01-01')];
+  remote.afterCreate=()=>{remote.afterCreate=undefined;remote.items.push(item(4,[1],'2023-01-01'));};
+  expect(await resolveConflict(local,remote,String(local.revision),[id(2)],id(2),()=>id(3))).toMatchObject({type:'conflict',reason:'concurrent-upload'});
+  expect(local.data.startDate).toBe('2024-01-01');expect(local.baseId).toBe(id(1));expect(remote.items).toHaveLength(4);
+ });
+ it('ne poursuit pas si la copie locale a changé pendant sa sauvegarde de sécurité',async()=>{
+  const local=new Local(),remote=new Remote();remote.items=[item(1,[],'2025-01-01')];
+  remote.afterCreate=()=>local.change();
+  expect(await resolveConflict(local,remote,String(local.revision),[id(1)],id(1),()=>id(2))).toEqual({type:'local-changed'});
+  expect(local.data.startDate).toBe('2024-01-01');expect(remote.items).toHaveLength(2);
+ });
+ it('refuse un identifiant déjà utilisé avant envoi',async()=>{
+  const local=new Local(),remote=new Remote();remote.items=[item(1),item(2,[1])];local.baseId=id(2);local.change();
+  await expect(syncOnce(local,remote,()=>id(1))).rejects.toThrow(/déjà utilisé/);expect(remote.items).toHaveLength(2);
+ });
+ it('refuse une réponse Drive modifiée portant le même identifiant',async()=>{
+  const local=new Local(),remote=new Remote();remote.afterCreate=()=>{remote.items[0].data.startDate='2020-01-01';};
+  await expect(syncOnce(local,remote,()=>id(1))).rejects.toThrow(/ne correspond pas/);
+  expect(local.baseId).toBeNull();expect(local.data.startDate).toBe('');
  });
 
 });

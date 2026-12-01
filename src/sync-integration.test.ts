@@ -18,15 +18,15 @@ describe('synchronisation de deux appareils simulés',()=>{
    const initial=emptyData();initial.startDate='2025-01-01';await a.initialize(initial);await a.bind('account');await b.initialize(emptyData());await b.bind('account');
    expect(await syncOnce(a.forAccount('account'),cloud,()=>id(1))).toEqual({type:'synced',action:'uploaded'});
    const initialConflict=await syncOnce(b.forAccount('account'),cloud);expect(initialConflict.type).toBe('conflict');
-   const bstate=await b.read();expect(await resolveConflict(b.forAccount('account'),cloud,bstate.revision,[id(1)],id(1),()=>id(2))).toEqual({type:'synced',action:'downloaded'});
+   const bstate=await b.read();let initId=2;expect(await resolveConflict(b.forAccount('account'),cloud,bstate.revision,[id(1)],id(1),()=>id(initId++))).toEqual({type:'synced',action:'downloaded'});
    expect((await b.read()).data.startDate).toBe('2025-01-01');expect(await syncOnce(a.forAccount('account'),cloud)).toEqual({type:'synced',action:'downloaded'});
    const pa=await a.read(),pb=await b.read(),da=structuredClone(pa.data),db=structuredClone(pb.data);da.startDate='2024-01-01';db.startDate='2023-01-01';
    expect(await a.saveData(pa.revision,da)).toBe(true);expect(await b.saveData(pb.revision,db)).toBe(true);
-   expect(await syncOnce(a.forAccount('account'),cloud,()=>id(3))).toEqual({type:'synced',action:'uploaded'});
+   expect(await syncOnce(a.forAccount('account'),cloud,()=>id(4))).toEqual({type:'synced',action:'uploaded'});
    expect(await syncOnce(b.forAccount('account'),cloud)).toMatchObject({type:'conflict',reason:'diverged'});
    expect((await b.read()).data.startDate).toBe('2023-01-01');
-   const before=await b.read();expect(await resolveConflict(b.forAccount('account'),cloud,before.revision,[id(3)],'local',()=>id(4))).toEqual({type:'synced',action:'uploaded'});
-   expect(cloud.snapshots).toHaveLength(4);expect(cloud.snapshots[2].data.startDate).toBe('2024-01-01');expect(cloud.snapshots[3].data.startDate).toBe('2023-01-01');
+   const before=await b.read();expect(await resolveConflict(b.forAccount('account'),cloud,before.revision,[id(4)],'local',()=>id(5))).toEqual({type:'synced',action:'uploaded'});
+   expect(cloud.snapshots).toHaveLength(5);expect(cloud.snapshots[1].data.startDate).toBe('');expect(cloud.snapshots[3].data.startDate).toBe('2024-01-01');expect(cloud.snapshots[4].data.startDate).toBe('2023-01-01');
   }finally{a.close();b.close();}
  });
 });

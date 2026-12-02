@@ -30,6 +30,29 @@ describe('stockage transactionnel pour la future synchronisation',()=>{
   const p=await a.read();expect(p.data.startDate).toBe(result[0]?'2023-01-01':'2024-01-01');expect(p.revision).not.toBe(original.revision);
   a.close();b.close();
  });
+ it('annule une transaction locale de synchronisation et empêche toute transaction ultérieure après déconnexion',async()=>{
+  const db=await SyncDatabase.open('test',new IDBFactory());await db.initialize(emptyData());await db.bind('account');
+  const controller=new AbortController(),store=db.forAccount('account',controller.signal),before=await store.read();
+  const modified=emptyData();modified.startDate='2024-01-01';
+  const pending=store.commit(before.revision,modified,'remote-id');controller.abort();
+  await expect(pending).rejects.toThrow(/Session interrompue/);
+  expect((await db.read()).data.startDate).toBe('');expect((await db.read()).baseId).toBeNull();
+  await expect(store.read()).rejects.toThrow(/Session interrompue/);
+  await expect(store.commit(before.revision,modified,'remote-id')).rejects.toThrow(/Session interrompue/);
+  db.close();
+ });
+ it('ne lie pas un compte lorsque la session est interrompue durant la transaction',async()=>{
+  const db=await SyncDatabase.open('test',new IDBFactory());const before=await db.initialize(emptyData());
+  const controller=new AbortController();const pending=db.bind('account',controller.signal);controller.abort();
+  await expect(pending).rejects.toThrow(/Session interrompue/);
+  const current=await db.read();expect(current.accountId).toBeNull();expect(current.revision).toBe(before.revision);db.close();
+ });
+ it('ne remplace pas une transaction déjà validée si la session est interrompue ensuite',async()=>{
+  const db=await SyncDatabase.open('test',new IDBFactory());await db.initialize(emptyData());await db.bind('account');
+  const controller=new AbortController(),store=db.forAccount('account',controller.signal),before=await store.read();
+  const changed=emptyData();changed.startDate='2024-01-01';expect(await store.commit(before.revision,changed,'remote-id')).toBe(true);
+  controller.abort();const after=await db.read();expect(after.data.startDate).toBe('2024-01-01');expect(after.baseId).toBe('remote-id');db.close();
+ });
  it('n’inscrit pas de données invalides et laisse intact le profil existant',async()=>{
   const db=await SyncDatabase.open('test',new IDBFactory());const p=await db.initialize(emptyData());
   await expect(db.saveData(p.revision,{version:99} as never)).rejects.toThrow();

@@ -28,6 +28,8 @@ export class GoogleSession {
     if(!this.#token || this.#abort.signal.aborted)throw Error('Connexion Google requise.');
     return this.#token;
   }
+  /** Share cancellation with local sync transactions; this does not expose the token. */
+  get signal():AbortSignal { return this.#abort.signal; }
   drive():DriveSnapshots {this.#activeToken();return new DriveSnapshots(()=>this.#activeToken(),this.#request,this.#abort.signal);}
   disconnect(){
     this.#token='';

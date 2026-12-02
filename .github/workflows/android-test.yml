@@ -1,0 +1,133 @@
+name: Android test APK
+
+on:
+  push:
+    branches: [main, arena/214d0d9d-agenda]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build APK
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # GitHub's ubuntu runner already includes the Android SDK. Install only if missing.
+      - name: Ensure Android SDK components are available
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?ANDROID_HOME is not set by the runner}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
+      - run: npm ci
+      - run: npm test
+      - name: Test Google Cloud setup helper (mocked)
+        run: npm run test:setup:google
+      - name: Test Android export staging on JVM
+        run: android/scripts/test-export-staging.sh
+      - name: Test offline web app in Chrome
+        shell: bash
+        run: |
+          set +e
+          CHROME_PATH="$(command -v google-chrome)" npm run test:offline > "$RUNNER_TEMP/offline.log" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/offline.log"
+          if (( code != 0 )); then
+            details=$(tail -c 3000 "$RUNNER_TEMP/offline.log" | sed ':a;N;$!ba;s/\n/ %0A /g')
+            echo "::error title=Offline test::$details"
+            exit "$code"
+          fi
+      - name: Test responsive layouts in Chrome
+        shell: bash
+        run: |
+          set +e
+          CHROME_PATH="$(command -v google-chrome)" npm run test:responsive > "$RUNNER_TEMP/responsive.log" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/responsive.log"
+          if (( code != 0 )); then
+            details=$(tail -c 3000 "$RUNNER_TEMP/responsive.log" | sed ':a;N;$!ba;s/\n/ %0A /g')
+            echo "::error title=Responsive test::$details"
+            exit "$code"
+          fi
+      - name: Build and verify test APK
+        id: apk
+        env:
+          TEST_KEY_B64: ${{ secrets.MES_CONGES_ANDROID_TEST_KEY }}
+          ANDROID_BUILD_TOOLS_VERSION: 35.0.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_VERSION_CODE="$((1000 + GITHUB_RUN_NUMBER))"
+          if [[ -n "${TEST_KEY_B64:-}" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            KEY="$RUNNER_TEMP/mes-conges-test-key.pk8"
+            trap 'rm -f "$KEY"' EXIT
+            umask 077
+            printf '%s' "$TEST_KEY_B64" | base64 --decode > "$KEY"
+            unset TEST_KEY_B64
+            export ANDROID_TEST_PRIVATE_KEY="$KEY"
+            echo "signing=stable-test-key" >> "$GITHUB_OUTPUT"
+          else
+            unset TEST_KEY_B64
+            echo "signing=ephemeral-test-key" >> "$GITHUB_OUTPUT"
+          fi
+          android/scripts/build-test.sh
+      - name: Upload APK to workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MesConges-test-${{ github.run_number }}
+          path: release/MesConges-test.apk
+          if-no-files-found: error
+          retention-days: 30
+      # A single pre-release keeps the download URL stable. PRs never publish releases.
+      - name: Publish latest test APK
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING: ${{ steps.apk.outputs.signing }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG=mes-conges-test
+          if [[ "$SIGNING" == stable-test-key ]]; then
+            WARNING='Signature de test réutilisée : la mise à jour sur place dépend aussi de la compatibilité de la version Android.'
+          else
+            WARNING='IMPORTANT : clé de test temporaire, différente à chaque compilation. Une mise à jour sur place risque de ne pas fonctionner ; exportez vos données avant toute désinstallation.'
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<NOTES
+          APK expérimental, Android 8.0 ou plus récent. Ce n’est pas une version de production.
+
+          $WARNING
+
+          Connexion Google et synchronisation Drive non disponibles. Les données sont locales. Faites une sauvegarde JSON avant de désinstaller.
+
+          Source : $GITHUB_SHA — compilation $GITHUB_RUN_NUMBER.
+          NOTES
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title 'Mes Congés — APK de test' --prerelease --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release edit "$TAG" --title 'Mes Congés — APK de test' --prerelease --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+          gh release upload "$TAG" release/MesConges-test.apk --clobber

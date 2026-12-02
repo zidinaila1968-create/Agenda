@@ -1,0 +1,211 @@
+package tn.mesconges.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.DialogInterface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.content.Context;
+import android.print.PrintManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.JsResult;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+import android.view.ViewGroup;
+import android.util.Base64;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+/** Local-only test shell. Only bundled content may access the native backup bridge. */
+public final class MainActivity extends Activity {
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final int PICK_FILE = 91;
+    private static final int CREATE_BACKUP = 92;
+    private WebView view;
+    private ValueCallback<Uri[]> fileCallback;
+    private PendingExport.Handle pendingBackup;
+    private static final String PENDING_NAME = "pending_export_name";
+    private static final String PENDING_LENGTH = "pending_export_length";
+    private static final String PENDING_HASH = "pending_export_hash";
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (state != null && state.containsKey(PENDING_NAME)) {
+            pendingBackup = new PendingExport.Handle(state.getString(PENDING_NAME), state.getInt(PENDING_LENGTH, -1), state.getByteArray(PENDING_HASH));
+        }
+        PendingExport.removeExpired(getFilesDir(), pendingBackup, System.currentTimeMillis());
+        view = new WebView(this);
+        WebSettings settings = view.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true); // required for the Android document picker
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        view.addJavascriptInterface(new BackupBridge(), "MesCongesAndroid");
+        view.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView webView, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost())) return blocked();
+                String path = uri.getPath();
+                if (path == null || path.equals("/")) path = "/index.html";
+                if (path.contains("..") || path.indexOf('\\') >= 0) return blocked();
+                try {
+                    InputStream in = getAssets().open("web" + path);
+                    String mime = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".json") || path.endsWith(".webmanifest") ? "application/json" : "application/octet-stream";
+                    return new WebResourceResponse(mime, "UTF-8", in);
+                } catch (IOException ex) { return blocked(); }
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                return !"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost());
+            }
+        });
+        view.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onJsConfirm(WebView webView, String url, String message, final JsResult result) {
+                new AlertDialog.Builder(MainActivity.this).setMessage(message)
+                    .setPositiveButton("Confirmer", new DialogInterface.OnClickListener() { public void onClick(DialogInterface dialog, int which) { result.confirm(); } })
+                    .setNegativeButton("Annuler", new DialogInterface.OnClickListener() { public void onClick(DialogInterface dialog, int which) { result.cancel(); } })
+                    .setOnCancelListener(new DialogInterface.OnCancelListener() { public void onCancel(DialogInterface dialog) { result.cancel(); } }).show();
+                return true;
+            }
+            @Override public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.setType("application/json");
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    startActivityForResult(intent, PICK_FILE);
+                    return true;
+                } catch (Exception ex) {
+                    fileCallback = null;
+                    callback.onReceiveValue(null);
+                    Toast.makeText(MainActivity.this, "Impossible d’ouvrir le sélecteur de fichiers.", Toast.LENGTH_LONG).show();
+                    return true;
+                }
+            }
+        });
+        setContentView(view);
+        view.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    private WebResourceResponse blocked() {
+        return new WebResourceResponse("text/plain", "UTF-8", null);
+    }
+
+    private final class BackupBridge {
+        @JavascriptInterface public void saveBackup(final String json) {
+            createDocument(json == null ? null : json.getBytes(StandardCharsets.UTF_8), "application/json", "mes-conges-sauvegarde.json");
+        }
+        @JavascriptInterface public void saveReport(final String csv) {
+            createDocument(csv == null ? null : csv.getBytes(StandardCharsets.UTF_8), "text/csv", "mes-conges-rapport.csv");
+        }
+        @JavascriptInterface public void saveExcel(final String encoded) {
+            if (encoded == null || encoded.length() > 5000000) {
+                runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); }});
+                return;
+            }
+            try {
+                createDocument(Base64.decode(encoded, Base64.NO_WRAP), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "mes-conges-rapport.xlsx");
+            } catch (IllegalArgumentException ex) {
+                runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, "Document Excel invalide.", Toast.LENGTH_LONG).show(); }});
+            }
+        }
+        @JavascriptInterface public void printReport() {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    PrintManager manager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                    if (manager == null) throw new IllegalStateException("Service d’impression indisponible");
+                    manager.print("Rapport Mes Congés", view.createPrintDocumentAdapter("Rapport Mes Congés"), null);
+                } catch (Exception ex) { Toast.makeText(MainActivity.this, "Impression indisponible sur cet appareil.", Toast.LENGTH_LONG).show(); }
+            }});
+        }
+        private void createDocument(final byte[] content, final String mime, final String filename) {
+            runOnUiThread(new Runnable() { public void run() {
+                if (content == null || content.length > 5000000) { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); return; }
+                if (pendingBackup != null) { Toast.makeText(MainActivity.this, "Un enregistrement est déjà en cours.", Toast.LENGTH_LONG).show(); return; }
+                try {
+                    pendingBackup = PendingExport.stage(getFilesDir(), content);
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.setType(mime);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.putExtra(Intent.EXTRA_TITLE, filename);
+                    startActivityForResult(intent, CREATE_BACKUP);
+                } catch (Exception ex) {
+                    PendingExport.remove(getFilesDir(), pendingBackup);
+                    pendingBackup = null;
+                    Toast.makeText(MainActivity.this, "Impossible de préparer l’enregistrement. Les données locales sont conservées.", Toast.LENGTH_LONG).show();
+                }
+            }});
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (pendingBackup != null) {
+            state.putString(PENDING_NAME, pendingBackup.name);
+            state.putInt(PENDING_LENGTH, pendingBackup.length);
+            state.putByteArray(PENDING_HASH, pendingBackup.sha256);
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_FILE) {
+            if (fileCallback != null) {
+                fileCallback.onReceiveValue(resultCode == RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);
+                fileCallback = null;
+            } else if (resultCode == RESULT_OK) {
+                // A recreated WebView cannot receive the old input callback. Never import silently.
+                Toast.makeText(this, "Sélection interrompue : choisissez à nouveau la sauvegarde.", Toast.LENGTH_LONG).show();
+            }
+        } else if (requestCode == CREATE_BACKUP) {
+            PendingExport.Handle handle = pendingBackup;
+            pendingBackup = null;
+            try {
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                    byte[] backup = PendingExport.read(getFilesDir(), handle);
+                    try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                        if (out == null) throw new IOException("Document indisponible");
+                        out.write(backup);
+                    }
+                    Toast.makeText(this, "Document enregistré.", Toast.LENGTH_LONG).show();
+                } else if (resultCode == RESULT_OK) {
+                    throw new IOException("Destination indisponible");
+                }
+            } catch (Exception ex) {
+                Toast.makeText(this, "Échec de l’enregistrement ; le fichier choisi peut être incomplet. Les données locales sont conservées.", Toast.LENGTH_LONG).show();
+            } finally { PendingExport.remove(getFilesDir(), handle); }
+        }
+    }
+
+    @Override protected void onDestroy() {
+        // A recreated Activity owns a new WebView. Destroy the old one promptly so it
+        // releases Web Locks and cannot leave the replacement stuck behind its lock.
+        if (fileCallback != null) {
+            fileCallback.onReceiveValue(null);
+            fileCallback = null;
+        }
+        if (view != null) {
+            view.stopLoading();
+            view.removeJavascriptInterface("MesCongesAndroid");
+            if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+            view.destroy();
+            view = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        if (view.canGoBack()) view.goBack(); else super.onBackPressed();
+    }
+}

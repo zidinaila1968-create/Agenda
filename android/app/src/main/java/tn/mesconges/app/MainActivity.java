@@ -18,6 +18,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.view.ViewGroup;
 import android.util.Base64;
 import java.io.IOException;
 import java.io.InputStream;
@@ -185,6 +186,23 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this, "Échec de l’enregistrement ; le fichier choisi peut être incomplet. Les données locales sont conservées.", Toast.LENGTH_LONG).show();
             } finally { PendingExport.remove(getFilesDir(), handle); }
         }
+    }
+
+    @Override protected void onDestroy() {
+        // A recreated Activity owns a new WebView. Destroy the old one promptly so it
+        // releases Web Locks and cannot leave the replacement stuck behind its lock.
+        if (fileCallback != null) {
+            fileCallback.onReceiveValue(null);
+            fileCallback = null;
+        }
+        if (view != null) {
+            view.stopLoading();
+            view.removeJavascriptInterface("MesCongesAndroid");
+            if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+            view.destroy();
+            view = null;
+        }
+        super.onDestroy();
     }
 
     @Override public void onBackPressed() {

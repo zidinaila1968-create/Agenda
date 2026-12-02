@@ -27,7 +27,7 @@ timeout 150 adb shell am instrument -w -r tn.mesconges.instrumentation/tn.mescon
 status=$?
 set -e
 cat "$WORK/result.txt"
-if (( status != 0 )) || ! grep -q 'PASS: Android WebView and recreated export' "$WORK/result.txt" || ! grep -q 'INSTRUMENTATION_CODE: -1' "$WORK/result.txt"; then
+if (( status != 0 )) || ! grep -q 'PASS: Android WebView, recreated JSON export, CSV, Excel and print job' "$WORK/result.txt" || ! grep -q 'INSTRUMENTATION_CODE: -1' "$WORK/result.txt"; then
   echo 'Android instrumentation failed.' >&2
   exit 1
 fi

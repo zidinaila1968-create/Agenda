@@ -25,17 +25,42 @@ async function limitedText(response:Response):Promise<string> {
 
 /** Works only with a short-lived access token supplied by the caller. It never stores credentials. */
 export class DriveSnapshots {
-  #token:string;
+  #token:()=>string;
   #request:Fetch;
-  constructor(token:string,request:Fetch=fetch) {if(!token)throw Error('Connexion Google requise.');this.#token=token;this.#request=request;}
-  private headers():Record<string,string>{return {Authorization:`Bearer ${this.#token}`};}
+  #signal?:AbortSignal;
+  constructor(token:string|(()=>string),request:Fetch=fetch,signal?:AbortSignal) {
+    this.#token=typeof token==='string'?()=>token:token;this.#request=request;this.#signal=signal;
+    this.requireToken();
+  }
+  private requireToken():string {
+    const token=this.#token();
+    if(!token || this.#signal?.aborted)throw Error('Connexion Google requise.');
+    return token;
+  }
+  private headers():Record<string,string>{return {Authorization:`Bearer ${this.requireToken()}`};}
+  private async send(url:URL|string,init:RequestInit):Promise<Response> {
+    this.requireToken();
+    try {
+      const response=await this.#request(url,{...init,...(this.#signal?{signal:this.#signal}:{})});
+      this.requireToken();
+      return response;
+    } catch(error) {
+      // A disconnected or expired session takes precedence over arbitrary network errors.
+      this.requireToken();
+      throw error;
+    }
+  }
+  private async text(response:Response):Promise<string> {
+    try {const value=await limitedText(response);this.requireToken();return value;}
+    catch(error){this.requireToken();throw error;}
+  }
   async list():Promise<Snapshot[]> {
     let page:string|undefined;const ids:string[]=[];const pages=new Set<string>();
     do {
       const url=new URL(FILES);url.searchParams.set('spaces','appDataFolder');url.searchParams.set('q',`name = '${NAME}' and trashed = false`);
       url.searchParams.set('fields','nextPageToken,files(id,name,size)');url.searchParams.set('pageSize','100');if(page)url.searchParams.set('pageToken',page);
-      const res=await check(await this.#request(url,{headers:this.headers(),cache:'no-store'}));
-      const obj:unknown=JSON.parse(await limitedText(res));
+      const res=await check(await this.send(url,{headers:this.headers(),cache:'no-store'}));
+      const obj:unknown=JSON.parse(await this.text(res));
       if(!obj||typeof obj!=='object'||!Array.isArray((obj as {files?:unknown}).files))throw Error('Réponse Drive invalide.');
       const payload=obj as {files:unknown[];nextPageToken?:unknown};
       for(const file of payload.files){
@@ -52,8 +77,8 @@ export class DriveSnapshots {
     const snapshots:Snapshot[]=[];
     for(const id of ids){
       const url=new URL(`${FILES}/${encodeURIComponent(id)}`);url.searchParams.set('alt','media');
-      const response=await check(await this.#request(url,{headers:this.headers(),cache:'no-store'}));
-      snapshots.push(parseSnapshot(JSON.parse(await limitedText(response))));
+      const response=await check(await this.send(url,{headers:this.headers(),cache:'no-store'}));
+      snapshots.push(parseSnapshot(JSON.parse(await this.text(response))));
     }
     analyzeHistory(snapshots);return snapshots;
   }
@@ -63,8 +88,8 @@ export class DriveSnapshots {
     const boundary='mes-conges-'+crypto.randomUUID();
     const metadata=JSON.stringify({name:NAME,parents:['appDataFolder'],mimeType:'application/json'});
     const body=`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${payload}\r\n--${boundary}--\r\n`;
-    const response=await check(await this.#request(UPLOAD,{method:'POST',headers:{...this.headers(),'Content-Type':`multipart/related; boundary=${boundary}`},body,cache:'no-store'}));
-    const result:unknown=JSON.parse(await limitedText(response));
+    const response=await check(await this.send(UPLOAD,{method:'POST',headers:{...this.headers(),'Content-Type':`multipart/related; boundary=${boundary}`},body,cache:'no-store'}));
+    const result:unknown=JSON.parse(await this.text(response));
     if(!result||typeof result!=='object'||typeof (result as {id?:unknown}).id!=='string'||!(result as {id:string}).id)throw Error('Réponse Drive invalide : vérifiez l’historique avant de réessayer.');
   }
 }

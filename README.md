@@ -54,6 +54,10 @@ Pendant une session ouverte, la date et les soldes se réactualisent au retour a
 - `android/scripts/test-export-staging.sh` : tests JVM de la préparation et de la vérification des exports Android ; nécessite un JDK et ne remplace pas un test Android.
 - `src/main.tsx` et `src/style.css` : interface React.
 
+## Préparation Google Cloud (facultative)
+
+Le guide en arabe [docs/GOOGLE_SETUP_AR.md](docs/GOOGLE_SETUP_AR.md) décrit une configuration manuelle et un assistant pour Linux/macOS/WSL : `bash scripts/setup-google-cloud.sh`. Après confirmation explicite, ce dernier peut créer un projet ou utiliser un projet existant et y activer Drive API ; il ne change pas le projet gcloud par défaut. Les écrans OAuth et la création du client restent manuels. Il n'installe pas le CLI, ne récupère pas de secrets, et **n'active pas la synchronisation**, qui reste à intégrer et tester. Son test `npm run test:setup:google` utilise un faux gcloud, sans compte Google ni réseau.
+
 ## Prochaines étapes
 
 Finaliser Google Identity et Drive avec une autorisation limitée et une gestion sûre des conflits multi-appareils (les composants préparatoires non intégrés sont décrits dans [docs/SYNC_DESIGN.md](docs/SYNC_DESIGN.md)) ; couvrir les scénarios de corrections rétroactives ; compléter la vérification des sauvegardes, les tests sur appareil et l'accessibilité ; puis vérifier la stratégie de mise à jour des jours fériés et tester le fonctionnement hors ligne sur les navigateurs et appareils visés avant mise en production.

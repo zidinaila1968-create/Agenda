@@ -44,6 +44,8 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - run: npm ci
       - run: npm test
+      - name: Test Google Cloud setup helper (mocked)
+        run: npm run test:setup:google
       - name: Test Android export staging on JVM
         run: android/scripts/test-export-staging.sh
       - name: Test offline web app in Chrome

@@ -34,6 +34,29 @@ describe('autorisation Google',()=>{
 
 
 describe('durée de vie de la session Google préparatoire',()=>{
+ it('lie de façon immuable l’identité à son jeton',()=>{
+  const identity={sub:'1',email:'x@gmail.com'},session=new GoogleSession(identity,'secret',Date.now()+60000);
+  identity.sub='autre-compte';expect(session.identity.sub).toBe('1');
+  expect(Reflect.set(session.identity,'sub','autre-compte')).toBe(false);
+  expect(Reflect.set(session,'identity',{sub:'autre-compte',email:'x@gmail.com'})).toBe(false);
+  expect(session.identity.sub).toBe('1');session.disconnect();
+ });
+ it('révoque explicitement en invalidant immédiatement les clients et sans exposer le jeton dans le résultat',async()=>{
+  let callback!:(result:unknown)=>void;const revoke=vi.fn((_token:string,cb:(result:unknown)=>void)=>{callback=cb;});
+  const session=new GoogleSession({sub:'1',email:'x@gmail.com'},'secret-token',Date.now()+60000);
+  const drive=session.drive(),pending=session.revoke({revoke});
+  expect(session.signal.aborted).toBe(true);await expect(drive.list()).rejects.toThrow(/requise/);
+  expect(revoke).toHaveBeenCalledWith('secret-token',expect.any(Function));callback({successful:true});
+  expect(await pending).toBe('revoked');expect(JSON.stringify(session)).not.toContain('secret-token');
+ });
+ it('ne prétend pas révoquer si Google refuse, ne répond pas ou si la requête échoue',async()=>{
+  vi.useFakeTimers();
+  const create=()=>new GoogleSession({sub:'1',email:'x@gmail.com'},'secret-token',Date.now()+60000);
+  const denied=create();expect(await denied.revoke({revoke:(_t,cb)=>cb({successful:false,error:'invalid_token'})})).toBe('unconfirmed');
+  const failure=create();expect(await failure.revoke({revoke:()=>{throw Error('secret-token');}})).toBe('unconfirmed');
+  const timeout=create();const pending=timeout.revoke({revoke:()=>{}});vi.advanceTimersByTime(10000);
+  expect(await pending).toBe('unconfirmed');expect(timeout.signal.aborted).toBe(true);
+ });
  it('invalide tous les clients Drive obtenus avant la déconnexion',async()=>{
   const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({files:[]})));
   const session=new GoogleSession({sub:'1',email:'x@gmail.com'},'secret',Date.now()+60000,fetcher);
@@ -86,8 +109,8 @@ describe('durée de vie de la session Google préparatoire',()=>{
   const session=new GoogleSession({sub:'1',email:'x@gmail.com'},'secret',Date.now()+60000,fetcher as typeof fetch);
   const commit=vi.fn();const local:LocalSyncStore={read:async()=>({data:emptyData(),baseId:null,revision:'r'}),commit};
   const pending=syncOnce(local,session.drive(),()=> '00000000-0000-4000-8000-000000000001');
-  const assertion=expect(pending).rejects.toThrow(/requise/);
-  await vi.waitFor(()=>expect(sent).toBe(true));session.disconnect();release();await assertion;
+  await vi.waitFor(()=>expect(sent).toBe(true));session.disconnect();release();
+  expect(await pending).toMatchObject({type:'remote-unconfirmed'});
   // The server may have accepted the upload: retry must inspect history, not assume failure.
   expect(commit).not.toHaveBeenCalled();
  });

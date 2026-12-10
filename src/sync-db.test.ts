@@ -1,9 +1,18 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { emptyData } from './domain';
 import { SyncDatabase } from './sync-db';
 
 describe('stockage transactionnel pour la future synchronisation',()=>{
+ it('ferme une connexion arrivée après un refus pour ouverture bloquée',async()=>{
+  const close=vi.fn(),abort=vi.fn();
+  const request:{onblocked?:()=>void;onsuccess?:()=>void;onupgradeneeded?:()=>void;result:{close:()=>void};transaction:{abort:()=>void}}={result:{close},transaction:{abort}};
+  const factory={open:()=>request} as unknown as IDBFactory;
+  const pending=SyncDatabase.open('test',factory);request.onblocked!();
+  await expect(pending).rejects.toThrow(/autres onglets/);
+  request.onupgradeneeded!();expect(abort).toHaveBeenCalledOnce();
+  request.onsuccess!();expect(close).toHaveBeenCalledOnce();
+ });
  it('migre sans écraser un profil déjà présent',async()=>{
   const factory=new IDBFactory(),a=await SyncDatabase.open('test',factory),b=await SyncDatabase.open('test',factory);
   const first=emptyData();first.startDate='2025-01-01';await a.initialize(first);

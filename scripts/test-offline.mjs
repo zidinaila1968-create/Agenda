@@ -70,6 +70,22 @@ try {
   assert.equal(await page.getByLabel('Date de début d’activité').inputValue(),'2025-04-01');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-05-01');
   await stale.close();await page.reload();
+  // A real JSON import preserves the exact previous local value, even offline.
+  await context.setOffline(true);
+  await page.getByRole('button',{name:'Paramètres'}).click();
+  const oldRaw=await page.evaluate(()=>localStorage.getItem('mes-conges-data-v1'));
+  const imported=JSON.parse(oldRaw);imported.startDate='2024-01-01';
+  page.once('dialog',dialog=>dialog.accept());
+  await page.locator('input[type=file]').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
+  await page.getByRole('button',{name:'Restaurer copie 1'}).waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2024-01-01');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-restore-points-v1')).points[0].raw),oldRaw);
+  const savedCopy=page.waitForEvent('download');await page.getByRole('button',{name:'Exporter copie 1'}).click();
+  assert.equal(await readFile(await (await savedCopy).path(),'utf8'),oldRaw);
+  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'Restaurer copie 1'}).click();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-05-01');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-restore-points-v1')).points.length),2);
+  await context.setOffline(false);
   await page.getByRole('button',{name:'Rapports'}).click();
   await page.getByText('Rapport annuel',{exact:true}).waitFor();
   const downloaded=page.waitForEvent('download');
@@ -140,6 +156,10 @@ try {
   await fileInput.setInputFiles({name:'valid.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(valid))});
   await recovery.getByText('Tableau de bord',{exact:true}).first().waitFor();
   assert.equal((await recovery.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')))).leaves.length,0);
+  assert.equal(await recovery.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-restore-points-v1')).points[0].raw),original);
+  await recovery.getByRole('button',{name:'Paramètres'}).click();
+  const preserved=recovery.waitForEvent('download');await recovery.getByRole('button',{name:'Exporter copie 1'}).click();
+  assert.equal(await readFile(await (await preserved).path(),'utf8'),original);
   await recoveryContext.close();
   // Browsers/WebViews without Web Locks remain usable but show the limitation.
   const fallbackContext=await browser.newContext();

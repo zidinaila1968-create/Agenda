@@ -18,7 +18,7 @@ jobs:
     name: Test and build APK
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +60,8 @@ jobs:
             echo "::error title=Offline test::$details"
             exit "$code"
           fi
+      - name: Test sync storage in Chromium (mock Drive)
+        run: CHROME_PATH="$(command -v google-chrome)" npm run test:sync:browser
       - name: Test responsive layouts in Chrome
         shell: bash
         run: |
@@ -101,33 +103,5 @@ jobs:
           path: release/MesConges-test.apk
           if-no-files-found: error
           retention-days: 30
-      # A single pre-release keeps the download URL stable. PRs never publish releases.
-      - name: Publish latest test APK
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SIGNING: ${{ steps.apk.outputs.signing }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG=mes-conges-test
-          if [[ "$SIGNING" == stable-test-key ]]; then
-            WARNING='Signature de test réutilisée : la mise à jour sur place dépend aussi de la compatibilité de la version Android.'
-          else
-            WARNING='IMPORTANT : clé de test temporaire, différente à chaque compilation. Une mise à jour sur place risque de ne pas fonctionner ; exportez vos données avant toute désinstallation.'
-          fi
-          cat > "$RUNNER_TEMP/release-notes.md" <<NOTES
-          APK expérimental, Android 8.0 ou plus récent. Ce n’est pas une version de production.
-
-          $WARNING
-
-          Connexion Google et synchronisation Drive non disponibles. Les données sont locales. Faites une sauvegarde JSON avant de désinstaller.
-
-          Source : $GITHUB_SHA — compilation $GITHUB_RUN_NUMBER.
-          NOTES
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title 'Mes Congés — APK de test' --prerelease --notes-file "$RUNNER_TEMP/release-notes.md"
-          else
-            gh release edit "$TAG" --title 'Mes Congés — APK de test' --prerelease --notes-file "$RUNNER_TEMP/release-notes.md"
-          fi
-          gh release upload "$TAG" release/MesConges-test.apk --clobber
+      # Publishing is intentionally disabled while sync and release validation remain incomplete.
+      # Workflow artifacts are for automated verification only, not a public release.

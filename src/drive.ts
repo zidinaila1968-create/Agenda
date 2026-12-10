@@ -2,6 +2,10 @@ import { analyzeHistory, MAX_SNAPSHOTS, parseSnapshot, type Snapshot } from './s
 
 const NAME='mes-conges-snapshot-v1.json';
 const MAX_BYTES=5_000_000;
+const MAX_HISTORY_BYTES=20_000_000;
+const MAX_LIST_PAGES=1_000;
+// Leave room for the next list metadata, which is not under our control.
+const HISTORY_HEADROOM=1_000_000;
 const FILES='https://www.googleapis.com/drive/v3/files';
 const UPLOAD='https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
 type Fetch = typeof fetch;
@@ -13,14 +17,15 @@ async function check(response:Response):Promise<Response> {
   if(response.status===429)throw Error('Trop de requêtes Google Drive. Réessayez plus tard.');
   throw Error(`Google Drive indisponible (HTTP ${response.status}). Aucune donnée locale remplacée.`);
 }
-async function limitedText(response:Response):Promise<string> {
+async function limitedText(response:Response,limit=MAX_BYTES):Promise<{text:string;bytes:number}> {
+  const message=limit<MAX_BYTES?'Historique Drive trop volumineux.':'Sauvegarde Drive trop volumineuse.';
   const length=Number(response.headers.get('content-length')||0);
-  if(length>MAX_BYTES) throw Error('Sauvegarde Drive trop volumineuse.');
-  if(!response.body){const text=await response.text();if(new TextEncoder().encode(text).length>MAX_BYTES)throw Error('Sauvegarde Drive trop volumineuse.');return text;}
+  if(length>limit){try{await response.body?.cancel();}catch{/* Limit error remains authoritative. */}throw Error(message);}
+  if(!response.body){const text=await response.text(),bytes=new TextEncoder().encode(text).length;if(bytes>limit)throw Error(message);return {text,bytes};}
   const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;
-  while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>MAX_BYTES){await reader.cancel();throw Error('Sauvegarde Drive trop volumineuse.');}chunks.push(value);}
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){try{await reader.cancel();}catch{/* Limit error remains authoritative. */}throw Error(message);}chunks.push(value);}
   const bytes=new Uint8Array(size);let pos=0;for(const chunk of chunks){bytes.set(chunk,pos);pos+=chunk.length;}
-  return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  return {text:new TextDecoder('utf-8',{fatal:true}).decode(bytes),bytes:size};
 }
 
 /** Works only with a short-lived access token supplied by the caller. It never stores credentials. */
@@ -28,6 +33,8 @@ export class DriveSnapshots {
   #token:()=>string;
   #request:Fetch;
   #signal?:AbortSignal;
+  #remainingHistoryBytes:number|undefined;
+  #snapshotFileIds:Map<string,string>|undefined;
   constructor(token:string|(()=>string),request:Fetch=fetch,signal?:AbortSignal) {
     this.#token=typeof token==='string'?()=>token:token;this.#request=request;this.#signal=signal;
     this.requireToken();
@@ -50,46 +57,77 @@ export class DriveSnapshots {
       throw error;
     }
   }
-  private async text(response:Response):Promise<string> {
-    try {const value=await limitedText(response);this.requireToken();return value;}
+  private async text(response:Response,limit=MAX_BYTES):Promise<{text:string;bytes:number}> {
+    try {const value=await limitedText(response,limit);this.requireToken();return value;}
     catch(error){this.requireToken();throw error;}
   }
   async list():Promise<Snapshot[]> {
-    let page:string|undefined;const ids:string[]=[];const pages=new Set<string>();
+    this.#remainingHistoryBytes=undefined;this.#snapshotFileIds=undefined;
+    let page:string|undefined,remaining=MAX_HISTORY_BYTES,pageCount=0;const ids:string[]=[];const pages=new Set<string>();
     do {
+      if(++pageCount>MAX_LIST_PAGES)throw Error('Pagination Drive trop volumineuse.');
       const url=new URL(FILES);url.searchParams.set('spaces','appDataFolder');url.searchParams.set('q',`name = '${NAME}' and trashed = false`);
       url.searchParams.set('fields','nextPageToken,files(id,name,size)');url.searchParams.set('pageSize','100');if(page)url.searchParams.set('pageToken',page);
       const res=await check(await this.send(url,{headers:this.headers(),cache:'no-store'}));
-      const obj:unknown=JSON.parse(await this.text(res));
+      const pageBody=await this.text(res,Math.min(MAX_BYTES,remaining));remaining-=pageBody.bytes;
+      const obj:unknown=JSON.parse(pageBody.text);
       if(!obj||typeof obj!=='object'||!Array.isArray((obj as {files?:unknown}).files))throw Error('Réponse Drive invalide.');
       const payload=obj as {files:unknown[];nextPageToken?:unknown};
       for(const file of payload.files){
         if(!file||typeof file!=='object')throw Error('Réponse Drive invalide.');
         const f=file as {id?:unknown;name?:unknown;size?:unknown};
-        if(typeof f.id!=='string'||!f.id||f.name!==NAME||(f.size!==undefined&&(typeof f.size!=='string'||!/^\d+$/.test(f.size)||Number(f.size)>MAX_BYTES)))throw Error('Fichier Drive invalide ou trop volumineux.');
+        if(typeof f.id!=='string'||!f.id||f.id.length>1024||f.name!==NAME||(f.size!==undefined&&(typeof f.size!=='string'||!/^\d+$/.test(f.size)||Number(f.size)>MAX_BYTES)))throw Error('Fichier Drive invalide ou trop volumineux.');
         if(ids.includes(f.id))throw Error('Liste Drive incohérente.');ids.push(f.id);
         if(ids.length>MAX_SNAPSHOTS)throw Error('Historique Drive trop volumineux : aucune modification effectuée.');
       }
-      if(payload.nextPageToken!==undefined&&(typeof payload.nextPageToken!=='string'||!payload.nextPageToken))throw Error('Pagination Drive invalide.');
+      if(payload.nextPageToken!==undefined&&(typeof payload.nextPageToken!=='string'||!payload.nextPageToken||payload.nextPageToken.length>4096))throw Error('Pagination Drive invalide.');
       page=payload.nextPageToken as string|undefined;
       if(page){if(pages.has(page))throw Error('Pagination Drive incohérente.');pages.add(page);}
     }while(page);
-    const snapshots:Snapshot[]=[];
+    const snapshots:Snapshot[]=[],snapshotFileIds=new Map<string,string>();
     for(const id of ids){
       const url=new URL(`${FILES}/${encodeURIComponent(id)}`);url.searchParams.set('alt','media');
       const response=await check(await this.send(url,{headers:this.headers(),cache:'no-store'}));
-      snapshots.push(parseSnapshot(JSON.parse(await this.text(response))));
+      const fileBody=await this.text(response,Math.min(MAX_BYTES,remaining));remaining-=fileBody.bytes;
+      const snapshot=parseSnapshot(JSON.parse(fileBody.text));snapshots.push(snapshot);snapshotFileIds.set(snapshot.id,id);
     }
-    analyzeHistory(snapshots);return snapshots;
+    analyzeHistory(snapshots);this.#snapshotFileIds=snapshotFileIds;this.#remainingHistoryBytes=remaining;return snapshots;
   }
-  async create(value:Snapshot):Promise<void> {
+  /** Check before journaling or sending; a concurrent remote writer can still change the budget. */
+  checkCreate(value:Snapshot):void {
+    const snapshot=parseSnapshot(value),bytes=new TextEncoder().encode(JSON.stringify(snapshot)).length;
+    if(bytes>MAX_BYTES)throw Error('Sauvegarde trop volumineuse.');
+    if(this.#remainingHistoryBytes===undefined)throw Error('Relisez l’historique Drive avant tout envoi.');
+    if(bytes+HISTORY_HEADROOM>this.#remainingHistoryBytes)throw Error('Historique Drive trop volumineux pour un nouvel envoi.');
+  }
+  async allocateFileId():Promise<string> {
+    const url=new URL(`${FILES}/generateIds`);url.searchParams.set('count','1');url.searchParams.set('space','appDataFolder');url.searchParams.set('type','files');
+    const response=await check(await this.send(url,{headers:this.headers(),cache:'no-store'}));
+    const result:unknown=JSON.parse((await this.text(response)).text);
+    if(!result||typeof result!=='object')throw Error('Identifiant Drive invalide.');
+    const r=result as {ids?:unknown;space?:unknown};
+    if(r.space!=='appDataFolder'||!Array.isArray(r.ids)||r.ids.length!==1||typeof r.ids[0]!=='string'||!r.ids[0]||r.ids[0].length>1024||/[\u0000-\u0020\u007f]/.test(r.ids[0]))throw Error('Identifiant Drive invalide.');
+    return r.ids[0];
+  }
+  fileMatches(snapshotId:string,fileId:string):boolean {
+    if(!this.#snapshotFileIds)throw Error('Relisez l’historique Drive avant confirmation.');
+    return this.#snapshotFileIds.get(snapshotId)===fileId;
+  }
+  async create(value:Snapshot):Promise<void> { return this.upload(value); }
+  async createWithFileId(value:Snapshot,fileId:string):Promise<void> {
+    if(typeof fileId!=='string'||!fileId||fileId.length>1024||/[\u0000-\u0020\u007f]/.test(fileId))throw Error('Identifiant Drive invalide.');
+    return this.upload(value,fileId);
+  }
+  private async upload(value:Snapshot,fileId?:string):Promise<void> {
+    this.checkCreate(value);
+    // Always require a fresh list after an attempted request, including an ambiguous failure.
+    this.#remainingHistoryBytes=undefined;this.#snapshotFileIds=undefined;
     const snapshot=parseSnapshot(value);const payload=JSON.stringify(snapshot);
-    if(new TextEncoder().encode(payload).length>MAX_BYTES)throw Error('Sauvegarde trop volumineuse.');
     const boundary='mes-conges-'+crypto.randomUUID();
-    const metadata=JSON.stringify({name:NAME,parents:['appDataFolder'],mimeType:'application/json'});
+    const metadata=JSON.stringify({...(fileId?{id:fileId}:{}),name:NAME,parents:['appDataFolder'],mimeType:'application/json'});
     const body=`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${payload}\r\n--${boundary}--\r\n`;
     const response=await check(await this.send(UPLOAD,{method:'POST',headers:{...this.headers(),'Content-Type':`multipart/related; boundary=${boundary}`},body,cache:'no-store'}));
-    const result:unknown=JSON.parse(await this.text(response));
-    if(!result||typeof result!=='object'||typeof (result as {id?:unknown}).id!=='string'||!(result as {id:string}).id)throw Error('Réponse Drive invalide : vérifiez l’historique avant de réessayer.');
+    const result:unknown=JSON.parse((await this.text(response)).text);
+    if(!result||typeof result!=='object'||typeof (result as {id?:unknown}).id!=='string'||!(result as {id:string}).id||(fileId!==undefined&&(result as {id:string}).id!==fileId))throw Error('Réponse Drive invalide : vérifiez l’historique avant de réessayer.');
   }
 }

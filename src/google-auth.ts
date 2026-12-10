@@ -2,17 +2,21 @@ import { DriveSnapshots } from './drive';
 
 export const GOOGLE_SCOPES = ['https://www.googleapis.com/auth/drive.appdata','https://www.googleapis.com/auth/userinfo.email'] as const;
 const USERINFO='https://www.googleapis.com/oauth2/v3/userinfo';
-export type GoogleIdentity = {sub:string;email:string};
+export type GoogleIdentity = Readonly<{sub:string;email:string}>;
 type TokenResponse = {access_token?:unknown;expires_in?:unknown;scope?:unknown;error?:unknown};
+export type GoogleRevocationProvider = {revoke(token:string,callback:(result:unknown)=>void):void};
 type GoogleTokenProvider = {initTokenClient(config:{client_id:string;scope:string;callback:(r:TokenResponse)=>void;error_callback:()=>void}):{requestAccessToken(options:{prompt:string}):void}};
 
 /** The access token stays in memory. Disconnect is local and does not revoke Google consent. */
 export class GoogleSession {
   #token:string;
+  #identity:GoogleIdentity;
   #request:typeof fetch;
   #abort=new AbortController();
   #timer:ReturnType<typeof setTimeout>|undefined;
-  constructor(readonly identity:GoogleIdentity, token:string, readonly expiresAt:number, request:typeof fetch=fetch) {
+  constructor(identity:GoogleIdentity, token:string, readonly expiresAt:number, request:typeof fetch=fetch) {
+    if(!identity.sub || !identity.email)throw Error('Compte Google non reconnu.');
+    this.#identity=Object.freeze({sub:identity.sub,email:identity.email});
     if(!token || !Number.isFinite(expiresAt))throw Error('Connexion Google requise.');
     this.#token=token;this.#request=request;this.#scheduleExpiry();
   }
@@ -28,9 +32,31 @@ export class GoogleSession {
     if(!this.#token || this.#abort.signal.aborted)throw Error('Connexion Google requise.');
     return this.#token;
   }
+  /** The identity cannot be changed independently of its access token. */
+  get identity():GoogleIdentity { return this.#identity; }
   /** Share cancellation with local sync transactions; this does not expose the token. */
   get signal():AbortSignal { return this.#abort.signal; }
   drive():DriveSnapshots {this.#activeToken();return new DriveSnapshots(()=>this.#activeToken(),this.#request,this.#abort.signal);}
+  /** Explicit user action only. Revocation affects all scopes granted to this app. */
+  revoke(provider:GoogleRevocationProvider):Promise<'revoked'|'unconfirmed'> {
+    let token:string;
+    try{token=this.#activeToken();}catch(error){this.disconnect();throw error;}
+    // Abort all in-flight work first, even if the revocation request fails.
+    this.disconnect();
+    return new Promise(resolve=>{
+      let finished=false;
+      const finish=(status:'revoked'|'unconfirmed')=>{if(finished)return;finished=true;clearTimeout(timer);resolve(status);};
+      const timer=setTimeout(()=>finish('unconfirmed'),10_000);
+      try {
+        provider.revoke(token,result=>{
+          const success=!!result && typeof result==='object' && (result as {successful?:unknown}).successful===true;
+          finish(success?'revoked':'unconfirmed');
+        });
+      }catch{finish('unconfirmed');}
+      // Do not retain the token in the session or in an error/result object.
+      token='';
+    });
+  }
   disconnect(){
     this.#token='';
     if(this.#timer!==undefined){clearTimeout(this.#timer);this.#timer=undefined;}

@@ -23,6 +23,18 @@ describe('client Drive à snapshots immuables',()=>{
   const [url,init]=mock.mock.calls[1];expect(String(url)).toContain('uploadType=multipart');expect(init.method).toBe('POST');
   expect(init.body).toContain('"parents":["appDataFolder"]');expect(init.body).toContain(a.id);
  });
+ it('supprime un snapshot retiré par son identifiant de fichier listé, 404 compris',async()=>{
+  const mock=vi.fn().mockResolvedValueOnce(json({files:[meta('f1'),meta('f2')]})).mockResolvedValueOnce(json(a)).mockResolvedValueOnce(json(b))
+   .mockResolvedValueOnce(new Response(null,{status:204})).mockResolvedValueOnce(new Response(null,{status:404}));
+  const drive=new DriveSnapshots('token-test',mock);
+  await expect(drive.remove(a.id)).rejects.toThrow(/Relisez/);
+  await drive.list();await drive.remove(a.id);
+  const [url,init]=mock.mock.calls[3];expect(String(url)).toMatch(/\/files\/f1$/);expect(init.method).toBe('DELETE');expect(init.headers.Authorization).toBe('Bearer token-test');
+  await drive.remove(b.id);
+  await expect(drive.remove(a.id)).rejects.toThrow(/introuvable/);
+  const failing=vi.fn().mockResolvedValueOnce(json({files:[meta('f1')]})).mockResolvedValueOnce(json(a)).mockResolvedValueOnce(new Response(null,{status:403}));
+  const d2=new DriveSnapshots('x',failing);await d2.list();await expect(d2.remove(a.id)).rejects.toThrow(/refusé/);
+ });
  it('rejette un historique incomplet, une pagination répétée et les fichiers trop grands',async()=>{
   await expect(new DriveSnapshots('x',vi.fn().mockResolvedValueOnce(json({files:[meta('f')]})).mockResolvedValueOnce(json(b))).list()).rejects.toThrow(/incomplet/);
   await expect(new DriveSnapshots('x',vi.fn().mockImplementation(async()=>json({files:[],nextPageToken:'same'}))).list()).rejects.toThrow(/Pagination/);

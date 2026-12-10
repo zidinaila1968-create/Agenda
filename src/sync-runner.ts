@@ -6,7 +6,7 @@ export interface LocalSyncStore {
   read(): Promise<{data:Data;baseId:string|null;revision:string}>;
   commit(expectedRevision:string, data:Data, baseId:string): Promise<boolean>;
 }
-export interface SnapshotStore {
+ export interface SnapshotStore {
  list():Promise<Snapshot[]>;
  create(snapshot:Snapshot):Promise<void>;
  checkCreate?(snapshot:Snapshot):void;
@@ -14,6 +14,8 @@ export interface SnapshotStore {
  allocateFileId?():Promise<string>;
  createWithFileId?(snapshot:Snapshot,fileId:string):Promise<void>;
  fileMatches?(snapshotId:string,fileId:string):boolean;
+ /** Optional cleanup: prune immutable old snapshots once history approaches the limit. */
+ remove?(id:string):Promise<void>;
 }
 export type SyncOutcome =
  | {type:'synced';action:'uploaded'|'downloaded'|'unchanged'}

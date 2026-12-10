@@ -1,7 +1,10 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { emptyData } from './domain';
+import { createSnapshot } from './sync';
 import { SyncDatabase } from './sync-db';
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 describe('stockage transactionnel pour la future synchronisation',()=>{
  it('ferme une connexion arrivée après un refus pour ouverture bloquée',async()=>{
@@ -30,6 +33,27 @@ describe('stockage transactionnel pour la future synchronisation',()=>{
   const changed=emptyData();changed.startDate='2024-01-01';expect(await b.saveData(snapshot.revision,changed)).toBe(true);
   expect(await a.forAccount('account-a').commit(snapshot.revision,emptyData(),'remote')).toBe(false);
   const current=await a.read();expect(current.data.startDate).toBe('2024-01-01');expect(current.baseId).toBeNull();a.close();b.close();
+ });
+ describe('abandon d’une opération interrompue',()=>{
+  it('efface une intention en attente avec la bonne révision et ne touche pas aux données',async()=>{
+   const db=await SyncDatabase.open('discard',new IDBFactory());await db.initialize(emptyData());await db.bind('account');
+   const snap=createSnapshot(emptyData(),[],id(1));
+   expect(await db.beginUpload('account',(await db.read()).revision,snap)).toBe('started');
+   const before=await db.read();expect(before.pendingUpload?.snapshot.id).toBe(id(1));expect(before.data).toEqual(emptyData());
+   expect(await db.discardPending('account',before.revision)).toBe(true);
+   const after=await db.read();expect(after.pendingUpload).toBeUndefined();expect(after.data).toEqual(emptyData());db.close();
+  });
+  it('ne supprime rien si la révision a changé entre-temps',async()=>{
+   const db=await SyncDatabase.open('discard-2',new IDBFactory());await db.initialize(emptyData());await db.bind('account');
+   const snap=createSnapshot(emptyData(),[],id(1));
+   expect(await db.beginUpload('account',(await db.read()).revision,snap)).toBe('started');
+   expect(await db.discardPending('account','révision-erronée')).toBe(false);
+   expect((await db.read()).pendingUpload?.snapshot.id).toBe(id(1));db.close();
+  });
+  it('renvoie faux lorsqu’aucune opération n’est en attente',async()=>{
+   const db=await SyncDatabase.open('discard-3',new IDBFactory());await db.initialize(emptyData());await db.bind('account');
+   expect(await db.discardPending('account',(await db.read()).revision)).toBe(false);db.close();
+  });
  });
  it('sérialise deux sauvegardes concurrentes sur la même révision',async()=>{
   const factory=new IDBFactory(),a=await SyncDatabase.open('test',factory),b=await SyncDatabase.open('test',factory);

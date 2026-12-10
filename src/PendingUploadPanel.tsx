@@ -6,11 +6,11 @@ import type { Snapshot } from './sync';
 type Props = {
  local:Data;revision:string;pending:PendingUpload;heads:Snapshot[];asOf:string;busy?:boolean;
  onExportLocal:()=>void;onExportPending:(snapshot:Snapshot)=>void;onExportRemote:(snapshot:Snapshot)=>void;
- onPreserve:(pending:PendingUpload)=>void;onCancel:()=>void;
+ onPreserve:(pending:PendingUpload)=>void;onCancel:()=>void;onAbandon?:()=>void;
 };
 
 /** Preview only; the integration must call preservePendingBranch and recheck its result. */
-export function PendingUploadPanel({local,revision,pending,heads,asOf,busy=false,onExportLocal,onExportPending,onExportRemote,onPreserve,onCancel}:Props){
+export function PendingUploadPanel({local,revision,pending,heads,asOf,busy=false,onExportLocal,onExportPending,onExportRemote,onPreserve,onCancel,onAbandon}:Props){
  const title=useId();
  // Confirmation expires synchronously whenever any displayed state changes.
  const key=JSON.stringify({revision,local,pending,heads,asOf});
@@ -28,6 +28,6 @@ export function PendingUploadPanel({local,revision,pending,heads,asOf,busy=false
   {canPreserve?<><p>Vous pouvez préserver l’envoi interrompu comme copie supplémentaire dans Drive. Il faudra ensuite comparer les versions et choisir explicitement ; cette action ne résout pas le conflit.</p>
    <label className="check-field"><input type="checkbox" disabled={busy} checked={accepted===key} onChange={e=>setAccepted(e.target.checked?key:'')}/> Je comprends que cette étape crée éventuellement une copie supplémentaire et ne choisit pas de version.</label></>:
    <p role="status">Cet ancien envoi ne peut pas être réessayé automatiquement. Exportez les copies à préserver et gardez-les jusqu’à la mise en place d’une procédure de récupération.</p>}
-  <div className="modal-actions"><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Annuler</button><button type="button" className="primary" disabled={busy||!canPreserve||accepted!==key} onClick={()=>onPreserve(pending)}>Préserver l’envoi interrompu</button></div>
+  <div className="modal-actions"><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Annuler</button>{onAbandon&&<button type="button" className="secondary" disabled={busy} onClick={onAbandon}>Abandonner l’envoi</button>}<button type="button" className="primary" disabled={busy||!canPreserve||accepted!==key} onClick={()=>onPreserve(pending)}>Préserver l’envoi interrompu</button></div>
  </section>;
 }

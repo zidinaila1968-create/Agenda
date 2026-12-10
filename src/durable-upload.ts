@@ -1,6 +1,23 @@
-import { analyzeHistory, createSnapshot, MAX_SNAPSHOTS, planSync, sameData, type Snapshot } from './sync';
+import { analyzeHistory, collectableSnapshots, createSnapshot, MAX_SNAPSHOTS, planCompaction, planSync, sameData, type Snapshot } from './sync';
 import { SyncDatabase, type PendingUpload } from './sync-db';
 import type { SnapshotStore } from './sync-runner';
+
+/**
+ * Keep history under the provider limit by deleting only superseded branches that are
+ * no longer ancestors of our current heads or base. Safe to call before an upload.
+ */
+/**
+ * Delete snapshots already retired by a snapshot present in Drive. Best effort: a failure
+ * leaves a valid (merely larger) history and is retried on the next synchronization.
+ * Returns the history without the files whose deletion was confirmed.
+ */
+export async function collectRetired(remote:SnapshotStore, history:Snapshot[], baseId:string|null):Promise<Snapshot[]> {
+  if(!remote.remove)return history;
+  const removed=new Set<string>();
+  try { for(const id of collectableSnapshots(history,[baseId])){ await remote.remove(id); removed.add(id); } }
+  catch { /* Keep the remainder for a later run. */ }
+  return removed.size?history.filter(s=>!removed.has(s.id)):history;
+}
 
 export type DurableUploadOutcome =
  | {type:'synced';action:'uploaded'|'downloaded'|'unchanged'}
@@ -22,7 +39,8 @@ export async function syncDurably(db:SyncDatabase,account:string,remote:Snapshot
   if(profile.accountId!==account)throw Error('Ce stockage est associé à un autre compte Google.');
   if(profile.pendingLocalResolution||profile.pendingRemoteResolution)return {type:'resolution-pending'};
   if(profile.pendingUpload)return recoverDurableUpload(db,account,remote,signal);
-  const history=await remote.list();
+  // Finish any interrupted cleanup first; it never touches heads or this device's base.
+  const history=await collectRetired(remote,await remote.list(),profile.baseId);
   const plan=planSync(profile.data,profile.baseId,history);
   if(plan.type==='conflict')return {type:'conflict',heads:plan.heads,reason:plan.reason};
   if(plan.type==='unchanged'){
@@ -39,7 +57,9 @@ export async function syncDurably(db:SyncDatabase,account:string,remote:Snapshot
     return ok?{type:'synced',action:'downloaded'}:{type:'local-changed'};
   }
   if(history.length>=MAX_SNAPSHOTS)throw Error('Historique Drive plein : aucune modification effectuée.');
-  const snapshot=createSnapshot(profile.data,plan.parents,makeId());
+  // On a linear tip, the new snapshot retires old ancestors; they are deleted only after it is confirmed.
+  const pruned=remote.remove&&plan.parents.length===1?planCompaction(history,plan.parents[0]):[];
+  const snapshot=createSnapshot(profile.data,plan.parents,makeId(),undefined,pruned);
   if(history.some(item=>item.id===snapshot.id))throw Error('Identifiant de sauvegarde déjà utilisé. Aucune écriture effectuée.');
   remote.checkCreate?.(snapshot);
   // Allocate before recording intent: no file exists yet, so a failed allocation is safe.
@@ -51,7 +71,12 @@ export async function syncDurably(db:SyncDatabase,account:string,remote:Snapshot
   // The marker is durable before the request. Never blindly resend after interruption.
   if(signal?.aborted)throw Error('Session interrompue.');
   try {if(fileId!==undefined)await remote.createWithFileId!(snapshot,fileId);else await remote.create(snapshot);} catch { /* An error can still mean it was accepted. */ }
-  return recoverDurableUpload(db,account,remote,signal,false);
+  const outcome=await recoverDurableUpload(db,account,remote,signal,false);
+  if(pruned.length&&(outcome.type==='synced'||outcome.type==='local-edits-pending')){
+    // Re-list: deletion relies on file ids from a listing made after the upload.
+    try{await collectRetired(remote,await remote.list(),snapshot.id);}catch{/* Retried next time. */}
+  }
+  return outcome;
 }
 
 /** Legacy pending uploads remain blocked; fixed-ID uploads may be retried safely after a fresh read. */
@@ -85,7 +110,8 @@ export async function recoverDurableUpload(db:SyncDatabase,account:string,remote
   if(pending.fileId&&(!remote.fileMatches||!remote.fileMatches(expected.id,pending.fileId)))
     throw Error('La sauvegarde trouvée ne correspond pas au fichier Drive attendu.');
   if(found.createdAt!==expected.createdAt || found.parents.length!==expected.parents.length ||
-    found.parents.some((parent,i)=>parent!==expected.parents[i]) || !sameData(found.data,expected.data))
+    found.parents.some((parent,i)=>parent!==expected.parents[i]) || !sameData(found.data,expected.data) ||
+    JSON.stringify(found.pruned??[])!==JSON.stringify(expected.pruned??[]))
     throw Error('La sauvegarde confirmée par Drive ne correspond pas à la copie envoyée.');
   // A confirmed immutable snapshot is a safe local base even if a concurrent
   // branch exists. This transaction never replaces local data; a conflict still

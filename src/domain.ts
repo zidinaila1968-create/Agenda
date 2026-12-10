@@ -5,7 +5,20 @@ export type OpeningCredit = { id: string; date: string; days: number; note: stri
 export type Holiday = { id: string; date: string; name: string };
 export type Allocation = { creditId: string; amount: number; label: string; kind: 'comp' | 'annual' };
 export type Leave = { id: string; start: string; end: string; days: number; comp: number; annual: number; allocations: Allocation[] };
-export type Data = { version: 1; startDate: string; work: Work[]; shifts: Shift[]; holidays: Holiday[]; openings: OpeningCredit[]; annual: AnnualOverride[]; leaves: Leave[]; dismissed: string[]; catchupEnabled?: boolean; excludedMonths?: string[]; annualExtensions?: number[]; suppressedHolidays?: string[] };
+export type Data = { version: 1; startDate: string; work: Work[]; shifts: Shift[]; holidays: Holiday[]; openings: OpeningCredit[]; annual: AnnualOverride[]; leaves: Leave[]; dismissed: string[]; catchupEnabled?: boolean; excludedMonths?: string[]; annualExtensions?: number[]; suppressedHolidays?: string[]; annualRate?: AnnualRate };
+/** Days of annual leave earned per complete month worked.
+ *  2.5 = 30 days/year (fonction publique, nombreuses conventions collectives — historical default);
+ *  1 / 1.5 / 2 = Code du travail art. 88 (adult over 20 / 18–20 / under 18). */
+export type AnnualRate = 1 | 1.5 | 2 | 2.5;
+export const ANNUAL_RATES: readonly AnnualRate[] = [2.5, 2, 1.5, 1];
+export const DEFAULT_ANNUAL_RATE: AnnualRate = 2.5;
+export const annualRate = (data: Data): AnnualRate => data.annualRate ?? DEFAULT_ANNUAL_RATE;
+export const annualRateLabel = (rate: AnnualRate): string => ({
+  2.5: '2,5 jours par mois · 30 jours par an (fonction publique, convention collective)',
+  2: '2 jours par mois · Code du travail, moins de 18 ans',
+  1.5: '1,5 jour par mois · Code du travail, 18 à 20 ans',
+  1: '1 jour par mois · Code du travail, plus de 20 ans (art. 88)',
+} as Record<AnnualRate, string>)[rate];
 export type Credit = { id: string; kind: 'comp' | 'annual'; earned: number; available: number; order: string; label: string; expiry?: string; extended?: boolean };
 export const emptyData = (): Data => ({ version: 1, startDate: '', work: [], shifts: [], holidays: [], openings: [], annual: [], leaves: [], dismissed: [], catchupEnabled: true, excludedMonths: [], annualExtensions: [], suppressedHolidays: [] });
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -49,7 +62,7 @@ export function credits(data: Data, asOf = today(), excludeLeaveId?: string): Cr
     if (!override && data.startDate) {
       let months = 0;
       for(let m=1;m<=12;m++) { const mm=String(m).padStart(2,'0'); const begin=`${year}-${mm}-01`; const end=addDays(m===12?`${year+1}-01-01`:`${year}-${String(m+1).padStart(2,'0')}-01`,-1); if (begin >= data.startDate && end <= asOf && !(data.excludedMonths ?? []).includes(begin.slice(0,7))) months++; }
-      earned=months*2.5;
+      earned=months*annualRate(data);
     }
     const extended=!!override?.extended || (data.annualExtensions ?? []).includes(year);
     const expiry=`${year+(extended?2:1)}-12-31`; const id=`annual:${year}`;
@@ -107,6 +120,7 @@ export function isData(v: unknown): v is Data {
       && (d.catchupEnabled === undefined || typeof d.catchupEnabled === 'boolean')
       && (d.excludedMonths === undefined || (Array.isArray(d.excludedMonths) && d.excludedMonths.every(m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) && new Set(d.excludedMonths).size === d.excludedMonths.length))
       && (d.annualExtensions === undefined || (Array.isArray(d.annualExtensions) && d.annualExtensions.every(y => Number.isInteger(y) && y>=1900 && y<=9998) && new Set(d.annualExtensions).size === d.annualExtensions.length))
+      && (d.annualRate === undefined || (ANNUAL_RATES as readonly number[]).includes(d.annualRate))
       && (d.suppressedHolidays === undefined || (Array.isArray(d.suppressedHolidays) && d.suppressedHolidays.every(dateValid) && new Set(d.suppressedHolidays).size === d.suppressedHolidays.length));
   } catch { return false; }
 }

@@ -134,6 +134,22 @@ export class SyncDatabase {
   async read(signal?:AbortSignal):Promise<Profile>{
     return this.transaction('readonly',(store,done,fail)=>{const get=store.get(PROFILE);get.onsuccess=()=>{try{done(checkRecord(get.result));}catch(e){fail(e);}};},signal);
   }
+  /** User-initiated abandonment of an interrupted operation. Compare-and-set on the
+   *  expected revision: if another edit or sync changed the profile, nothing is cleared.
+   *  Never deletes local data; only drops the durable pending intent. */
+  discardPending(accountId:string,expectedRevision:string,signal?:AbortSignal):Promise<boolean>{
+    if(!accountValid(accountId))return Promise.reject(Error('Compte Google invalide.'));
+    return this.transaction('readwrite',(store,done,fail)=>{
+      const get=store.get(PROFILE);get.onsuccess=()=>{try{
+        const p=checkRecord(get.result);
+        if(p.accountId!==accountId)throw Error('Ce stockage est associé à un autre compte Google.');
+        if(!p.pendingUpload&&!p.pendingLocalResolution&&!p.pendingRemoteResolution){done(false);return;}
+        if(p.revision!==expectedRevision){done(false);return;}
+        delete p.pendingUpload;delete p.pendingLocalResolution;delete p.pendingRemoteResolution;
+        p.revision=revision();store.put(p);done(true);
+      }catch(e){fail(e);}};
+    },signal);
+  }
   /** Local edits participate in the same compare-and-set transaction as sync. */
   async saveData(expectedRevision:string,data:Data):Promise<boolean>{return this.commit(expectedRevision,data,undefined,undefined);}
   forAccount(accountId:string,signal?:AbortSignal):LocalSyncStore {

@@ -117,6 +117,23 @@ describe('interface utilisateur',()=>{
   expect(screen.getByText('Rapport 2026')).toBeTruthy();expect(screen.getByText(/5 shifts · 1 j compensatoire/)).toBeTruthy();
  });
 
+ it('choisit le régime de congé annuel et refuse un régime qui priverait un congé posé',()=>{
+  const data=emptyData();data.startDate='2025-01-01';
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Paramètres'}));
+  const select=screen.getByLabelText('Régime de congé annuel') as HTMLSelectElement;
+  expect(select.value).toBe('2.5');
+  fireEvent.change(select,{target:{value:'1'}});
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).annualRate).toBe(1);
+  const used=emptyData();used.startDate='2025-01-01';used.leaves=[buildLeave(used,'2026-12-01',20,0,20,'2026-11-30')];
+  cleanup();localStorage.setItem(STORAGE_KEY,JSON.stringify(used));render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'Paramètres'}));
+  fireEvent.change(screen.getByLabelText('Régime de congé annuel'),{target:{value:'1'}});
+  expect(screen.getAllByText(/réduirait un solde annuel déjà utilisé/).length).toBeGreaterThan(0);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).annualRate).toBeUndefined();
+ });
+
  it('ne remplace pas une modification provenant d’une autre fenêtre',()=>{
   const data=emptyData();localStorage.setItem(STORAGE_KEY,JSON.stringify(data));render(<App/>);
   fireEvent.click(screen.getByRole('button',{name:'Paramètres'}));

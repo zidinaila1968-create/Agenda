@@ -113,6 +113,15 @@ export class DriveSnapshots {
     if(!this.#snapshotFileIds)throw Error('Relisez l’historique Drive avant confirmation.');
     return this.#snapshotFileIds.get(snapshotId)===fileId;
   }
+  /** Delete one listed snapshot file (only from appDataFolder ids captured by the last list). 404 = already gone. */
+  async remove(snapshotId:string):Promise<void> {
+    const fileId=this.#snapshotFileIds?.get(snapshotId);
+    if(!this.#snapshotFileIds)throw Error('Relisez l’historique Drive avant suppression.');
+    if(!fileId)throw Error('Sauvegarde Drive introuvable dans la dernière liste.');
+    const response=await this.send(`${FILES}/${encodeURIComponent(fileId)}`,{method:'DELETE',headers:this.headers(),cache:'no-store'});
+    if(response.status!==404)await check(response);
+    this.#snapshotFileIds.delete(snapshotId);
+  }
   async create(value:Snapshot):Promise<void> { return this.upload(value); }
   async createWithFileId(value:Snapshot,fileId:string):Promise<void> {
     if(typeof fileId!=='string'||!fileId||fileId.length>1024||/[\u0000-\u0020\u007f]/.test(fileId))throw Error('Identifiant Drive invalide.');

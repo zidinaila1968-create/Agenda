@@ -4,6 +4,9 @@ import { validateBackup, type Data } from './domain';
 /** `pruned` (optional): ids of older ancestors this snapshot retires. Once the snapshot exists in
  *  Drive, those files may be deleted and a parent listed there is an intentional history boundary. */
 export type Snapshot = { format:'mes-conges-snapshot-v1'; id:string; parents:string[]; createdAt:string; data:Data; pruned?:string[] };
+/** Deep copy of JSON-only values (snapshots, journal records). Avoids structuredClone,
+ *  which older Android WebViews lack. */
+export const jsonClone = <T>(value:T):T => JSON.parse(JSON.stringify(value)) as T;
 export const MAX_SNAPSHOTS = 500;
 /** Compaction starts well before the hard limit and keeps a recent window of ancestry. */
 export const COMPACT_THRESHOLD = 400;

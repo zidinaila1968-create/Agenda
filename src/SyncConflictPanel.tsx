@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import { balances, fmt, num, type Data } from './domain';
-import type { Snapshot } from './sync';
+import { jsonClone, type Snapshot } from './sync';
 
 export type ConflictSelection = 'local' | string;
 type Props = {
@@ -46,6 +46,6 @@ export function SyncConflictPanel({local,revision,heads,asOf,busy=false,onExport
     </div>
     <p>Les dates proviennent des appareils et ne prouvent pas quelle copie est la plus récente. Les versions précédentes resteront dans l’historique Drive si l’opération aboutit.</p>
     <label className="check-field"><input type="checkbox" checked={ack} disabled={busy} onChange={e=>setAck(e.target.checked)}/> Je comprends que les différences ne seront pas fusionnées et j’ai conservé les copies nécessaires.</label>
-    <div className="modal-actions"><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Annuler</button>{onAbandon&&<button type="button" className="secondary" disabled={busy} onClick={onAbandon}>Abandonner la résolution</button>}<button type="button" className="primary" disabled={busy||!ack||!validChoice} onClick={()=>onResolve(choice,revision,structuredClone(heads))}>Utiliser la version choisie</button></div>
+    <div className="modal-actions"><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Annuler</button>{onAbandon&&<button type="button" className="secondary" disabled={busy} onClick={onAbandon}>Abandonner la résolution</button>}<button type="button" className="primary" disabled={busy||!ack||!validChoice} onClick={()=>onResolve(choice,revision,jsonClone(heads))}>Utiliser la version choisie</button></div>
   </section>;
 }

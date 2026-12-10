@@ -1,4 +1,4 @@
-import { analyzeHistory, createSnapshot, MAX_SNAPSHOTS, parseSnapshot, sameData, type Snapshot } from './sync';
+import { analyzeHistory, createSnapshot, MAX_SNAPSHOTS, parseSnapshot, sameData, type Snapshot, jsonClone } from './sync';
 import { SyncDatabase, type PendingRemoteResolution } from './sync-db';
 import type { SnapshotStore } from './sync-runner';
 
@@ -23,7 +23,7 @@ function verifyReviewed(graph:ReturnType<typeof analyzeHistory>,heads:Snapshot[]
  */
 export async function resolveRemoteDurably(db:SyncDatabase,account:string,remote:SnapshotStore,
  expectedRevision:string,reviewedHeads:Snapshot[],selection:string,makeId:()=>string=()=>crypto.randomUUID(),signal?:AbortSignal):Promise<RemoteResolutionOutcome>{
- const reviewed=structuredClone(reviewedHeads).map(parseSnapshot),headIds=reviewed.map(h=>h.id);
+ const reviewed=jsonClone(reviewedHeads).map(parseSnapshot),headIds=reviewed.map(h=>h.id);
  if(!reviewed.length||new Set(headIds).size!==headIds.length)throw Error('Copies examinées invalides.');
  const selected=reviewed.find(h=>h.id===selection);if(!selected)throw Error('La copie sélectionnée est introuvable.');
  if(!fixedIds(remote))throw Error('La résolution durable exige des identifiants Drive préalloués.');

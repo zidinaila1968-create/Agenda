@@ -1,4 +1,4 @@
-import { analyzeHistory, createSnapshot, MAX_SNAPSHOTS, parseSnapshot, planSync, sameData, type Snapshot } from './sync';
+import { analyzeHistory, createSnapshot, MAX_SNAPSHOTS, parseSnapshot, planSync, sameData, type Snapshot, jsonClone } from './sync';
 import type { Data } from './domain';
 
 /** The caller must implement commits as atomic compare-and-set over data and base together. */
@@ -99,7 +99,7 @@ export async function resolveConflict(
   makeId:()=>string=()=>crypto.randomUUID(),
 ):Promise<SyncOutcome> {
   // Capture exactly what the user reviewed, not only mutable remote identifiers.
-  const reviewed=structuredClone(expectedHeads).map(parseSnapshot);
+  const reviewed=jsonClone(expectedHeads).map(parseSnapshot);
   if(new Set(reviewed.map(h=>h.id)).size!==reviewed.length)throw Error('Copies de conflit en double.');
   const local=await localStore.read();
   if(local.revision!==expectedRevision)return {type:'local-changed'};

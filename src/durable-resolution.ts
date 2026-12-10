@@ -1,4 +1,4 @@
-import { analyzeHistory, createSnapshot, MAX_SNAPSHOTS, parseSnapshot, sameData, type Snapshot } from './sync';
+import { analyzeHistory, createSnapshot, MAX_SNAPSHOTS, parseSnapshot, sameData, type Snapshot, jsonClone } from './sync';
 import { SyncDatabase, type PendingLocalResolution } from './sync-db';
 import type { SnapshotStore } from './sync-runner';
 
@@ -27,7 +27,7 @@ function fixedIds(remote:SnapshotStore){return !!(remote.allocateFileId&&remote.
  */
 export async function resolveLocalDurably(db:SyncDatabase,account:string,remote:SnapshotStore,
  expectedRevision:string,reviewedHeads:Snapshot[],makeId:()=>string=()=>crypto.randomUUID(),signal?:AbortSignal):Promise<LocalResolutionOutcome>{
- const reviewed=structuredClone(reviewedHeads).map(parseSnapshot);
+ const reviewed=jsonClone(reviewedHeads).map(parseSnapshot);
  if(!reviewed.length||new Set(reviewed.map(h=>h.id)).size!==reviewed.length)throw Error('Copies examinées invalides.');
  if(!fixedIds(remote))throw Error('La résolution durable exige des identifiants Drive préalloués.');
  const profile=await db.read(signal);

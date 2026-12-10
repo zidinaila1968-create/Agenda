@@ -1,6 +1,6 @@
 import { validateBackup, type Data } from './domain';
 import type { LocalSyncStore } from './sync-runner';
-import { parseSnapshot, sameData, type Snapshot } from './sync';
+import { parseSnapshot, sameData, type Snapshot, jsonClone } from './sync';
 
 export type PendingUpload = {snapshot:Snapshot;revision:string;baseId:string|null;fileId?:string};
 export type PendingLocalResolution = {snapshot:Snapshot;fileId:string;revision:string;baseId:string|null;reviewed:Snapshot[]};
@@ -198,7 +198,7 @@ export class SyncDatabase {
   /** Persist a local-choice resolution before its first network request. */
   beginLocalResolution(accountId:string,value:PendingLocalResolution,signal?:AbortSignal):Promise<'started'|'changed'|'pending'>{
     if(!accountValid(accountId))return Promise.reject(Error('Compte Google invalide.'));
-    const pending=parsePendingResolution(structuredClone(value));
+    const pending=parsePendingResolution(jsonClone(value));
     return this.transaction('readwrite',(store,done,fail)=>{
       const get=store.get(PROFILE);get.onsuccess=()=>{try{
         const p=checkRecord(get.result);
@@ -213,7 +213,7 @@ export class SyncDatabase {
   /** Only after remote verification; preserve all newer local edits unchanged. */
   confirmLocalResolution(accountId:string,value:PendingLocalResolution,signal?:AbortSignal):Promise<'confirmed'|'local-edits'|'stale'>{
     if(!accountValid(accountId))return Promise.reject(Error('Compte Google invalide.'));
-    const expected=parsePendingResolution(structuredClone(value));
+    const expected=parsePendingResolution(jsonClone(value));
     return this.transaction('readwrite',(store,done,fail)=>{
       const get=store.get(PROFILE);get.onsuccess=()=>{try{
         const p=checkRecord(get.result),pending=p.pendingLocalResolution;
@@ -227,7 +227,7 @@ export class SyncDatabase {
   /** Records the user's remote choice and safety copy together, before network I/O. */
   beginRemoteResolution(accountId:string,value:PendingRemoteResolution,signal?:AbortSignal):Promise<'started'|'changed'|'pending'>{
     if(!accountValid(accountId))return Promise.reject(Error('Compte Google invalide.'));
-    const pending=parseRemoteResolution(structuredClone(value));
+    const pending=parseRemoteResolution(jsonClone(value));
     return this.transaction('readwrite',(store,done,fail)=>{
       const get=store.get(PROFILE);get.onsuccess=()=>{try{
         const p=checkRecord(get.result);
@@ -242,7 +242,7 @@ export class SyncDatabase {
   /** Caller must verify both files and history; never replace local edits or on conflict. */
   confirmRemoteResolution(accountId:string,value:PendingRemoteResolution,applyChoice:boolean,signal?:AbortSignal):Promise<'confirmed'|'local-edits'|'stale'>{
     if(!accountValid(accountId))return Promise.reject(Error('Compte Google invalide.'));
-    const expected=parseRemoteResolution(structuredClone(value));
+    const expected=parseRemoteResolution(jsonClone(value));
     return this.transaction('readwrite',(store,done,fail)=>{
       const get=store.get(PROFILE);get.onsuccess=()=>{try{
         const p=checkRecord(get.result),pending=p.pendingRemoteResolution;

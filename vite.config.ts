@@ -27,4 +27,7 @@ function offlineShell(): Plugin {
     },
   };
 }
-export default defineConfig({ base: './', plugins: [react(), offlineShell()], server: { host: '0.0.0.0', allowedHosts: true } });
+// The APK runs in the device's system WebView (Android 8+), which can be older than Vite's
+// default target: lower syntax such as `??=` so an outdated WebView can still parse the bundle.
+export const BUILD_TARGET = ['es2019', 'chrome70'];
+export default defineConfig({ base: './', plugins: [react(), offlineShell()], build: { target: BUILD_TARGET }, server: { host: '0.0.0.0', allowedHosts: true } });

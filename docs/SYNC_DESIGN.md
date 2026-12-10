@@ -1,3 +1,19 @@
+# Sauvegarde Google Drive (fonctionnalité active)
+
+Usage visé : **un seul téléphone**, sauvegarde automatique et restauration en un clic (modèle Truecaller/WhatsApp), pas de synchronisation multi-appareils.
+
+- `src/drive-backup.ts` : fichiers JSON horodatés `mes-conges-sauvegarde-*.json` dans `appDataFolder` (portée `drive.appdata`, non sensible), validation `validateBackup` au téléchargement, rotation `planRetention` (10 dernières, 1/jour sur 14 jours, 1/mois sur 12 mois ; la nouvelle copie n'est jamais supprimée).
+- `src/auto-backup.ts` : anti-rebond 4 s, une seule opération à la fois, nouvelle tentative (30 s, 2 min, 10 min, 30 min), reprise au retour en ligne ou au premier plan, empreinte du contenu pour ne pas renvoyer une copie identique.
+- `src/native-google.ts` + `android/.../GoogleDrive.java` : compte choisi avec `AccountManager.newChooseAccountIntent`, jeton OAuth fourni par les services Google du téléphone (`getAuthToken`, invalidation et nouvel essai sur 401). Le jeton reste côté Java ; le JavaScript ne peut demander que des URL `https://www.googleapis.com/drive/v3/files` et `/upload/drive/v3/files`. La CSP du WebView garde `connect-src 'none'`.
+- `src/BackupPanel.tsx` : connexion, choix explicite entre sauvegarde existante et données du téléphone (rien n'est remplacé sans confirmation), liste des versions avec aperçu, restauration via `restoreWithSafetyCopy` (copie locale gardée).
+- Activation : clé de signature permanente + client OAuth Android (`tn.mesconges.app` + SHA-1), voir `docs/GOOGLE_SETUP_AR.md`. Tests : simulateur Drive en mémoire (`src/fake-drive.testutil.ts`) et pont natif vérifié sur émulateur, sans compte Google réel.
+
+---
+
+# Archive : synchronisation multi-appareils (non affichée)
+
+Les modules ci-dessous restent dans le dépôt et leurs tests passent, mais le panneau n'est plus monté dans l'interface depuis le passage à la sauvegarde mono-appareil.
+
 # Synchronisation Drive : état d'intégration
 
 **Intégrée à l'interface mais inactive : aucune connexion Google n'est branchée (`session={null}`), elle n'est pas disponible dans l'APK et n'a pas été testée avec Google réel.** Ces modules ne constituent pas encore une fonctionnalité utilisable ni une garantie de production.

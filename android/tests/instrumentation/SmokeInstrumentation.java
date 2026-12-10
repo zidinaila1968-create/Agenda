@@ -36,7 +36,7 @@ public final class SmokeInstrumentation extends Instrumentation {
     @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
     @Override public void onStart() {
         Bundle result = new Bundle();
-        try { test(); result.putString("stream", "\nPASS: Android WebView, recreated JSON export, CSV, Excel and print job\n"); finish(Activity.RESULT_OK, result); }
+        try { test(); result.putString("stream", "\nPASS: Android WebView, recreated JSON export, CSV, Excel, print job and Drive bridge\n"); finish(Activity.RESULT_OK, result); }
         catch (Throwable failure) { result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n"); finish(Activity.RESULT_CANCELED, result); }
     }
     private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
@@ -149,6 +149,14 @@ public final class SmokeInstrumentation extends Instrumentation {
             while(printer.getPrintJobs().size()<=jobsBefore && SystemClock.elapsedRealtime()<printDeadline)SystemClock.sleep(100);
             check(printer.getPrintJobs().size()>jobsBefore,"Print job not created");
             for(PrintJob job:printer.getPrintJobs()) if(!job.isCompleted() && !job.isCancelled())job.cancel();
+            // Google Drive backup bridge, without network or Google account: results reach the page and unsafe URLs are refused.
+            click(current,"Paramètres");
+            waitForJs(current,"document.body.innerText.includes('Sauvegarde Google Drive')","Drive backup card missing");
+            check("\"\"".equals(js(current,"MesCongesAndroid.googleAccount()")),"Unexpected Google account");
+            js(current,"(function(){window.__bridgeSaved=window.__mesCongesNative;window.__bridgeResults={};window.__mesCongesNative={resolve:function(id,s,b,e){window.__bridgeResults[id]=[s,b,e];}};MesCongesAndroid.driveRequest('evil','GET','https://example.com/drive/v3/files?x','','');MesCongesAndroid.driveRequest('nc','GET','https://www.googleapis.com/drive/v3/files?spaces=appDataFolder','','');return true;})()");
+            waitForJs(current,"!!(window.__bridgeResults.evil&&window.__bridgeResults.nc)","Drive bridge did not answer");
+            check("true".equals(js(current,"window.__bridgeResults.evil[2].indexOf('auth:')===0&&window.__bridgeResults.nc[2]==='not-connected'")),"Drive bridge policy failed: "+js(current,"JSON.stringify(window.__bridgeResults)"));
+            js(current,"window.__mesCongesNative=window.__bridgeSaved;true;");
         } finally {application.unregisterActivityLifecycleCallbacks(callback);}
     }
 }

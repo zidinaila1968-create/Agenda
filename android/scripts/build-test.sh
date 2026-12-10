@@ -16,7 +16,7 @@ npm run build
 WORK="$ROOT/.cache/android-test-build"
 rm -rf "$WORK"
 mkdir -p "$WORK/classes" "$WORK/dex" "$WORK/package/assets/web" "$ROOT/release"
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$PLATFORM" -d "$WORK/classes" android/app/src/main/java/tn/mesconges/app/MainActivity.java android/app/src/main/java/tn/mesconges/app/PendingExport.java
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$PLATFORM" -d "$WORK/classes" android/app/src/main/java/tn/mesconges/app/*.java
 "$BT/d8" --min-api 26 --lib "$PLATFORM" --output "$WORK/dex" $(find "$WORK/classes" -name '*.class' -print)
 "$BT/aapt2" compile --dir android/app/src/main/res -o "$WORK/resources.zip"
 python3 - android/app/src/main/AndroidManifest.xml "$WORK/AndroidManifest.xml" "${ANDROID_VERSION_CODE:-}" <<'PYCODE'
@@ -43,7 +43,13 @@ PY
 (cd "$WORK/package" && zip -rq "$WORK/unsigned.apk" classes.dex assets)
 "$BT/zipalign" -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
 # Optional stable TEST signing key. Never commit private keys or use this certificate for production.
-if [[ -n "${ANDROID_TEST_PRIVATE_KEY:-}" ]]; then
+if [[ -n "${ANDROID_KEYSTORE:-}" ]]; then
+  # Permanent key (PKCS12 keystore from keytool). Same key = updates install over the old app
+  # and the SHA-1 registered in Google Cloud keeps matching.
+  [[ -f "$ANDROID_KEYSTORE" ]] || { echo "Missing keystore" >&2; exit 1; }
+  : "${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD is required with ANDROID_KEYSTORE}"
+  "$BT/apksigner" sign --ks "$ANDROID_KEYSTORE" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --out "$ROOT/release/MesConges-test.apk" "$WORK/aligned.apk"
+elif [[ -n "${ANDROID_TEST_PRIVATE_KEY:-}" ]]; then
   [[ -f "$ANDROID_TEST_PRIVATE_KEY" ]] || { echo "Missing test private key" >&2; exit 1; }
   "$BT/apksigner" sign --key "$ANDROID_TEST_PRIVATE_KEY" --cert "$ROOT/android/test-signing-certificate.pem" --out "$ROOT/release/MesConges-test.apk" "$WORK/aligned.apk"
 else
@@ -54,5 +60,9 @@ else
   fi
   "$BT/apksigner" sign --ks "$KEY" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$ROOT/release/MesConges-test.apk" "$WORK/aligned.apk"
 fi
-"$BT/apksigner" verify --verbose "$ROOT/release/MesConges-test.apk"
+"$BT/apksigner" verify --verbose --print-certs "$ROOT/release/MesConges-test.apk" | tee "$WORK/certs.txt"
+# The SHA-1 to register in Google Cloud (Android OAuth client), formatted as Google shows it.
+sha1=$(sed -n 's/^Signer #1 certificate SHA-1 digest: //p' "$WORK/certs.txt" | head -n1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+echo "$sha1" > "$ROOT/release/signing-sha1.txt"
+echo "Signing certificate SHA-1: $sha1"
 echo "Test APK: $ROOT/release/MesConges-test.apk"

@@ -18,7 +18,7 @@ jobs:
     name: Test and build APK
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write # publish the APK as a GitHub Release (push builds with the permanent key only)
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -78,24 +78,43 @@ jobs:
         id: apk
         env:
           TEST_KEY_B64: ${{ secrets.MES_CONGES_ANDROID_TEST_KEY }}
+          KEYSTORE_B64: ${{ secrets.MES_CONGES_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.MES_CONGES_KEYSTORE_PASSWORD }}
           ANDROID_BUILD_TOOLS_VERSION: 35.0.0
         shell: bash
         run: |
           set -euo pipefail
           export ANDROID_VERSION_CODE="$((1000 + GITHUB_RUN_NUMBER))"
-          if [[ -n "${TEST_KEY_B64:-}" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+          umask 077
+          if [[ -n "${KEYSTORE_B64:-}" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            KS="$RUNNER_TEMP/mes-conges.p12"
+            trap 'rm -f "$KS"' EXIT
+            printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 --decode > "$KS"
+            unset KEYSTORE_B64 TEST_KEY_B64
+            export ANDROID_KEYSTORE="$KS" ANDROID_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
+            signing=permanent
+          elif [[ -n "${TEST_KEY_B64:-}" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
             KEY="$RUNNER_TEMP/mes-conges-test-key.pk8"
             trap 'rm -f "$KEY"' EXIT
             umask 077
             printf '%s' "$TEST_KEY_B64" | base64 --decode > "$KEY"
             unset TEST_KEY_B64
             export ANDROID_TEST_PRIVATE_KEY="$KEY"
-            echo "signing=stable-test-key" >> "$GITHUB_OUTPUT"
+            signing=stable-test-key
           else
             unset TEST_KEY_B64
-            echo "signing=ephemeral-test-key" >> "$GITHUB_OUTPUT"
+            signing=ephemeral-test-key
           fi
+          unset KEYSTORE_B64
           android/scripts/build-test.sh
+          sha1="$(cat release/signing-sha1.txt)"
+          echo "signing=$signing" >> "$GITHUB_OUTPUT"
+          echo "sha1=$sha1" >> "$GITHUB_OUTPUT"
+          {
+            echo "### APK Mes Congés"
+            echo "- Signature : \`$signing\`$([[ $signing == permanent ]] || echo ' (clé non permanente : SHA-1 à ne pas enregistrer dans Google Cloud)')"
+            echo "- SHA-1 du certificat (à copier dans Google Cloud) : \`$sha1\`"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload APK to workflow artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -103,5 +122,25 @@ jobs:
           path: release/MesConges-test.apk
           if-no-files-found: error
           retention-days: 30
-      # Publishing is intentionally disabled while sync and release validation remain incomplete.
-      # Workflow artifacts are for automated verification only, not a public release.
+      # Only APKs signed with the permanent key are published: they install as updates over each
+      # other and keep the SHA-1 registered in Google Cloud. Builds from main are the "latest" release.
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && steps.apk.outputs.signing == 'permanent'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA1: ${{ steps.apk.outputs.sha1 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/app/src/main/AndroidManifest.xml | head -n1)"
+          tag="v${version}-build${GITHUB_RUN_NUMBER}"
+          cp release/MesConges-test.apk "release/MesConges-${version}-build${GITHUB_RUN_NUMBER}.apk"
+          notes="Version ${version}, build ${GITHUB_RUN_NUMBER} (versionCode $((1000 + GITHUB_RUN_NUMBER))), commit ${GITHUB_SHA::7}.
+
+          Installation : ouvrez ce fichier APK sur le téléphone. Il s'installe par-dessus la version précédente signée avec la même clé, sans perdre les données.
+
+          SHA-1 du certificat : ${SHA1}"
+          flags=()
+          if [[ "$GITHUB_REF_NAME" != "${{ github.event.repository.default_branch }}" ]]; then flags+=(--prerelease); else flags+=(--latest); fi
+          gh release create "$tag" "release/MesConges-${version}-build${GITHUB_RUN_NUMBER}.apk" \
+            --target "$GITHUB_SHA" --title "Mes Congés ${version} (build ${GITHUB_RUN_NUMBER})" --notes "$notes" "${flags[@]}"

@@ -1,5 +1,6 @@
 package tn.mesconges.app;
 
+import android.accounts.AccountManager;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -24,12 +25,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
 
-/** Local-only test shell. Only bundled content may access the native backup bridge. */
+/** Test shell. Only bundled content may access the native bridge (exports and Google Drive backup). */
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int PICK_FILE = 91;
     private static final int CREATE_BACKUP = 92;
+    private static final int CHOOSE_ACCOUNT = 93;
+    private GoogleDrive drive;
+    private String pendingGoogle;
     private WebView view;
     private ValueCallback<Uri[]> fileCallback;
     private PendingExport.Handle pendingBackup;
@@ -43,6 +48,7 @@ public final class MainActivity extends Activity {
             pendingBackup = new PendingExport.Handle(state.getString(PENDING_NAME), state.getInt(PENDING_LENGTH, -1), state.getByteArray(PENDING_HASH));
         }
         PendingExport.removeExpired(getFilesDir(), pendingBackup, System.currentTimeMillis());
+        drive = new GoogleDrive(this);
         view = new WebView(this);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -98,6 +104,22 @@ public final class MainActivity extends Activity {
         view.loadUrl("https://" + HOST + "/index.html");
     }
 
+    /** Deliver a native result to the page; a result for a destroyed WebView is dropped. */
+    private final GoogleDrive.Reply reply = new GoogleDrive.Reply() {
+        public void send(final String id, final int status, final String body, final String error) {
+            runOnUiThread(new Runnable() { public void run() {
+                WebView target = view;
+                if (target == null) return;
+                target.evaluateJavascript("window.__mesCongesNative&&window.__mesCongesNative.resolve(" + js(id) + "," + status + "," + js(body) + "," + (error == null ? "null" : js(error)) + ")", null);
+            }});
+        }
+    };
+
+    private static String js(String value) {
+        String quoted = JSONObject.quote(value == null ? "" : value);
+        return quoted.replace(String.valueOf((char) 0x2028), "\\u2028").replace(String.valueOf((char) 0x2029), "\\u2029");
+    }
+
     private WebResourceResponse blocked() {
         return new WebResourceResponse("text/plain", "UTF-8", null);
     }
@@ -119,6 +141,23 @@ public final class MainActivity extends Activity {
             } catch (IllegalArgumentException ex) {
                 runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, "Document Excel invalide.", Toast.LENGTH_LONG).show(); }});
             }
+        }
+        @JavascriptInterface public String googleAccount() { return drive.account(); }
+        @JavascriptInterface public void connectGoogle(final String id) {
+            runOnUiThread(new Runnable() { public void run() {
+                if (pendingGoogle != null) reply.send(pendingGoogle, 0, "", "cancelled");
+                pendingGoogle = id;
+                try {
+                    startActivityForResult(GoogleDrive.chooserIntent(drive.account()), CHOOSE_ACCOUNT);
+                } catch (Exception ex) {
+                    pendingGoogle = null;
+                    reply.send(id, 0, "", "unavailable");
+                }
+            }});
+        }
+        @JavascriptInterface public void disconnectGoogle() { drive.disconnect(); }
+        @JavascriptInterface public void driveRequest(String id, String method, String url, String contentType, String body) {
+            drive.request(id, method, url, contentType, body, reply);
         }
         @JavascriptInterface public void printReport() {
             runOnUiThread(new Runnable() { public void run() {
@@ -160,6 +199,14 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == CHOOSE_ACCOUNT) {
+            String id = pendingGoogle == null ? "" : pendingGoogle;
+            pendingGoogle = null;
+            String name = resultCode == RESULT_OK && data != null ? data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) : null;
+            if (name == null) reply.send(id, 0, "", "cancelled");
+            else drive.authorize(this, name, id, reply);
+            return;
+        }
         if (requestCode == PICK_FILE) {
             if (fileCallback != null) {
                 fileCallback.onReceiveValue(resultCode == RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);

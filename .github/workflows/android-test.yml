@@ -89,7 +89,16 @@ jobs:
           if [[ -n "${KEYSTORE_B64:-}" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
             KS="$RUNNER_TEMP/mes-conges.p12"
             trap 'rm -f "$KS"' EXIT
-            printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 --decode > "$KS"
+            # The secret may start with a line "motdepasse:<password>", followed by the base64 keystore.
+            first="$(printf '%s\n' "$KEYSTORE_B64" | head -n1 | tr -d '\r')"
+            if [[ "$first" == motdepasse:* ]]; then
+              KEYSTORE_PASSWORD="${first#motdepasse:}"
+              echo "::add-mask::$KEYSTORE_PASSWORD"
+              printf '%s\n' "$KEYSTORE_B64" | tail -n +2 | tr -d ' \r\n' | base64 --decode > "$KS"
+            else
+              printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 --decode > "$KS"
+            fi
+            : "${KEYSTORE_PASSWORD:?Mot de passe du keystore manquant}"
             unset KEYSTORE_B64 TEST_KEY_B64
             export ANDROID_KEYSTORE="$KS" ANDROID_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
             signing=permanent
@@ -125,7 +134,7 @@ jobs:
       # Only APKs signed with the permanent key are published: they install as updates over each
       # other and keep the SHA-1 registered in Google Cloud. Builds from main are the "latest" release.
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && steps.apk.outputs.signing == 'permanent'
+        if: github.event_name != 'pull_request' && steps.apk.outputs.signing == 'permanent'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA1: ${{ steps.apk.outputs.sha1 }}

@@ -156,6 +156,25 @@ public final class MainActivity extends Activity {
             }});
         }
         @JavascriptInterface public void disconnectGoogle() { drive.disconnect(); }
+        @JavascriptInterface public String appVersion() {
+            try {
+                android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return info.versionCode + "|" + (info.versionName == null ? "" : info.versionName);
+            } catch (Exception ex) {
+                return "";
+            }
+        }
+        @JavascriptInterface public void checkUpdate(String id) { Updates.check(id, reply); }
+        @JavascriptInterface public void openRelease(final String url) {
+            if (!Updates.allowedPage(url)) return;
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception ex) {
+                    Toast.makeText(MainActivity.this, "Aucun navigateur disponible.", Toast.LENGTH_LONG).show();
+                }
+            }});
+        }
         @JavascriptInterface public void driveRequest(String id, String method, String url, String contentType, String body) {
             drive.request(id, method, url, contentType, body, reply);
         }

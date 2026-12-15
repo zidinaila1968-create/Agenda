@@ -60,8 +60,8 @@ export function readRestorePoints(getStorage:()=>StorageLike):RestorePoint[]{ret
 
 /**
  * Write-ahead safety copy before replacing localStorage, including invalid raw
- * data. Never deletes previous copies automatically. If quota, corruption or the
- * limit prevents a safety copy, the restore fails before replacing the data.
+ * data. Keeps the MAX_RESTORE_POINTS most recent copies (the oldest is dropped).
+ * If quota or corruption prevents a safety copy, the restore fails before replacing the data.
  * localStorage cannot provide an atomic CAS with older/non-cooperating writers.
  */
 export function restoreWithSafetyCopy(raw:string,getStorage:()=>StorageLike,expectedRaw:string|null):{data:Data;raw:string} {
@@ -69,10 +69,11 @@ export function restoreWithSafetyCopy(raw:string,getStorage:()=>StorageLike,expe
   if(store.getItem(STORAGE_KEY)!==expectedRaw)throw new StorageConflict();
   if(expectedRaw!==null && expectedRaw!==next){
     const oldPoints=store.getItem(RESTORE_POINTS_KEY),list=parseRestorePoints(oldPoints);
-    if(list.points.length>=MAX_RESTORE_POINTS)throw Error('Les copies locales de sécurité sont pleines. Exportez et supprimez une copie avant de restaurer.');
+    // Keep the most recent copies: the oldest one makes room for the new safety copy.
+    const kept=list.points.slice(Math.max(0,list.points.length-MAX_RESTORE_POINTS+1));
     const point={id:uid(),createdAt:new Date().toISOString(),raw:expectedRaw};
-    if(list.points.some(existing=>existing.id===point.id))throw Error('Impossible de créer un identifiant unique pour la copie locale.');
-    const journal=JSON.stringify({version:1,points:[...list.points,point]});
+    if(kept.some(existing=>existing.id===point.id))throw Error('Impossible de créer un identifiant unique pour la copie locale.');
+    const journal=JSON.stringify({version:1,points:[...kept,point]});
     if(store.getItem(RESTORE_POINTS_KEY)!==oldPoints)throw new StorageConflict();
     store.setItem(RESTORE_POINTS_KEY,journal);
     if(store.getItem(RESTORE_POINTS_KEY)!==journal)throw Error('Impossible de confirmer la copie locale de sécurité.');

@@ -5,7 +5,7 @@ export type OpeningCredit = { id: string; date: string; days: number; note: stri
 export type Holiday = { id: string; date: string; name: string };
 export type Allocation = { creditId: string; amount: number; label: string; kind: 'comp' | 'annual' };
 export type Leave = { id: string; start: string; end: string; days: number; comp: number; annual: number; allocations: Allocation[] };
-export type Data = { version: 1; startDate: string; work: Work[]; shifts: Shift[]; holidays: Holiday[]; openings: OpeningCredit[]; annual: AnnualOverride[]; leaves: Leave[]; dismissed: string[]; catchupEnabled?: boolean; excludedMonths?: string[]; annualExtensions?: number[]; suppressedHolidays?: string[]; annualRate?: AnnualRate };
+export type Data = { version: 1; startDate: string; work: Work[]; shifts: Shift[]; holidays: Holiday[]; openings: OpeningCredit[]; annual: AnnualOverride[]; leaves: Leave[]; dismissed: string[]; catchupEnabled?: boolean; excludedMonths?: string[]; annualExtensions?: number[]; suppressedHolidays?: string[]; annualRate?: AnnualRate; seniorityAuto?: boolean };
 /** Days of annual leave earned per complete month worked.
  *  2.5 = 30 days/year (fonction publique, nombreuses conventions collectives — historical default);
  *  1 / 1.5 / 2 = Code du travail art. 88 (adult over 20 / 18–20 / under 18). */
@@ -30,7 +30,56 @@ export const fmt = (date: string, options: Intl.DateTimeFormatOptions = {day:'2-
 export const num = (n: number) => new Intl.NumberFormat('fr-FR', {maximumFractionDigits:1}).format(n);
 export const monthLabel = (month: string) => fmt(month+'-01', {month:'long', year:'numeric'});
 const fixed: Record<string,string> = { '01-01':'Jour de l’An','03-20':'Fête de l’Indépendance','04-09':'Fête des Martyrs','05-01':'Fête du Travail','07-25':'Fête de la République','08-13':'Fête de la Femme','10-15':'Fête de l’Évacuation','12-17':'Fête de la Révolution' };
-export function holidayName(data: Data, date: string): string | undefined { return data.holidays.find(h => h.date === date)?.name || ((data.suppressedHolidays ?? []).includes(date) ? undefined : fixed[date.slice(5)]); }
+export function holidayName(data: Data, date: string): string | undefined {
+  const custom = data.holidays.find(h => h.date === date)?.name;
+  if (custom) return custom;
+  if ((data.suppressedHolidays ?? []).includes(date) || !dateValid(date)) return undefined;
+  return indicativeHolidays(data, Number(date.slice(0, 4))).find(h => h.date === date)?.name;
+}
+/**
+ * Islamic holidays (presidential decree 2021-223): Aïd el-Fitr 3 days, Aïd el-Idha 2 days,
+ * Hijri new year and Mouled 1 day each. Dates come from the Umm al-Qura calendar: the official
+ * Tunisian date depends on the moon sighting and can differ by a day, so they are estimates
+ * which the user can hide and replace with a personal holiday. Codes: F=1 Chawwal,
+ * A=10 Dhou al-Hijja, H=1 Mouharram, M=12 Rabi' al-awwal; MMDD.
+ */
+const ISLAMIC: Record<number, string> = {2020:'F0524 A0731 H0820 M1029',2021:'F0513 A0720 H0809 M1018',2022:'F0502 A0709 H0730 M1008',2023:'F0421 A0628 H0719 M0927',2024:'F0410 A0616 H0707 M0915',2025:'F0330 A0606 H0626 M0904',2026:'F0320 A0527 H0616 M0825',2027:'F0309 A0516 H0606 M0814',2028:'F0226 A0505 H0525 M0803',2029:'F0214 A0424 H0514 M0724',2030:'F0204 A0413 H0504 M0713',2031:'F0124 A0402 H0423 M0702',2032:'F0114 A0322 H0411 M0620',2033:'F0103 A0312 H0401 M0610 F1223',2034:'A0301 H0322 M0530 F1212',2035:'A0219 H0311 M0520 F1201',2036:'A0208 H0229 M0509 F1119',2037:'A0127 H0217 M0428 F1109',2038:'A0116 H0206 M0417 F1029',2039:'A0105 H0126 M0406 F1019 A1226',2040:'H0115 M0325 F1007 A1215',2041:'H0104 M0315 F0927 A1204 H1225',2042:'M0305 F0916 A1123 H1214',2043:'M0222 F0905 A1112 H1203',2044:'M0212 F0824 A1101 H1121',2045:'M0131 F0814 A1021 H1111'};
+const ISLAMIC_NAMES: Record<string, string[]> = {
+  F: ['Aïd el-Fitr', 'Aïd el-Fitr (2e jour)', 'Aïd el-Fitr (3e jour)'],
+  A: ['Aïd el-Idha', 'Aïd el-Idha (2e jour)'],
+  H: ['Nouvel an de l’Hégire'],
+  M: ['Mouled (Mawlid)'],
+};
+/** Personal holidays near an estimate which look like the same feast replace that estimate. */
+const RELIGIOUS_NAME = /a[iï]d|eid|fitr|idha|adha|kebir|seghir|s[ée]ghir|h[ée]gire|hijri|mou?led|mawlid|mouharram|ras el|عيد|مولد|هجري|الهجرية|رأس السنة/i;
+export function religiousHolidays(year: number, data?: Data): Holiday[] {
+  const out: Holiday[] = [];
+  for (const y of [year - 1, year]) for (const code of (ISLAMIC[y] ?? '').split(' ').filter(Boolean)) {
+    const kind = code[0], first = `${y}-${code.slice(1, 3)}-${code.slice(3, 5)}`;
+    const names = ISLAMIC_NAMES[kind] ?? [];
+    if (data && data.holidays.some(h => RELIGIOUS_NAME.test(h.name) && h.date >= addDays(first, -3) && h.date <= addDays(first, names.length + 2))) continue;
+    names.forEach((name, i) => { const date = addDays(first, i); if (date.startsWith(`${year}-`)) out.push({ id: `relig-${date}-${kind}${i}`, date, name }); });
+  }
+  return out;
+}
+/** Fixed holidays plus estimated Islamic holidays, merged when they fall on the same day. */
+export function indicativeHolidays(data: Data | undefined, year: number): Holiday[] {
+  const byDate = new Map<string, Holiday>();
+  for (const h of fixedHolidays(year)) byDate.set(h.date, h);
+  for (const h of religiousHolidays(year, data)) {
+    const existing = byDate.get(h.date);
+    byDate.set(h.date, existing ? { ...existing, name: `${existing.name} · ${h.name}` } : h);
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+/** Labour Code art. 88: one extra day per complete period of five years of service, within 18 days a year. */
+export function seniorityDays(data: Data, year: number): number {
+  if (!data.startDate || !dateValid(data.startDate)) return 0;
+  const service = year - Number(data.startDate.slice(0, 4));
+  const cap = Math.max(0, 18 - 12 * annualRate(data));
+  return service >= 5 ? Math.min(Math.floor(service / 5), cap) : 0;
+}
+const anniversary = (start: string, year: number) => { const d = `${year}${start.slice(4)}`; return dateValid(d) ? d : `${year}-03-01`; };
 export function fixedHolidays(year: number): Holiday[] { return Object.entries(fixed).map(([md,name]) => ({id:`fixed-${year}-${md}`,date:`${year}-${md}`,name})); }
 
 /** Credits are derived from the source records; usage links remain in the leave journal. */
@@ -67,6 +116,12 @@ export function credits(data: Data, asOf = today(), excludeLeaveId?: string): Cr
     const extended=!!override?.extended || (data.annualExtensions ?? []).includes(year);
     const expiry=`${year+(extended?2:1)}-12-31`; const id=`annual:${year}`;
     if (earned > 0) out.push({id,kind:'annual',earned,available:earned-used(id),order:expiry,label:`Congé annuel ${year}`,expiry,extended});
+    // Seniority days are credited on the work anniversary; a manual annual total already includes them.
+    const bonus = data.seniorityAuto && !override ? seniorityDays(data, year) : 0;
+    if (bonus > 0 && anniversary(data.startDate, year) <= asOf) {
+      const sid=`seniority:${year}`;
+      out.push({id:sid,kind:'annual',earned:bonus,available:bonus-used(sid),order:expiry,label:`Ancienneté ${year}`,expiry,extended});
+    }
   }
   return out;
 }
@@ -120,6 +175,7 @@ export function isData(v: unknown): v is Data {
       && (d.catchupEnabled === undefined || typeof d.catchupEnabled === 'boolean')
       && (d.excludedMonths === undefined || (Array.isArray(d.excludedMonths) && d.excludedMonths.every(m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) && new Set(d.excludedMonths).size === d.excludedMonths.length))
       && (d.annualExtensions === undefined || (Array.isArray(d.annualExtensions) && d.annualExtensions.every(y => Number.isInteger(y) && y>=1900 && y<=9998) && new Set(d.annualExtensions).size === d.annualExtensions.length))
+      && (d.seniorityAuto === undefined || typeof d.seniorityAuto === 'boolean')
       && (d.annualRate === undefined || (ANNUAL_RATES as readonly number[]).includes(d.annualRate))
       && (d.suppressedHolidays === undefined || (Array.isArray(d.suppressedHolidays) && d.suppressedHolidays.every(dateValid) && new Set(d.suppressedHolidays).size === d.suppressedHolidays.length));
   } catch { return false; }

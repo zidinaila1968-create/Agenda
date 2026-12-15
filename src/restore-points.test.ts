@@ -48,14 +48,17 @@ describe('copies locales avant une restauration',()=>{
   expect(()=>restoreWithSafetyCopy(data('2025-01-01'),()=>store,old)).toThrow(/illisibles/);
   expect(store.getItem(STORAGE_KEY)).toBe(old);expect(store.getItem(RESTORE_POINTS_KEY)).toBe('{broken');
  });
- it('conserve au maximum cinq copies et exige une suppression explicite',()=>{
+ it('conserve les cinq copies les plus récentes en retirant la plus ancienne',()=>{
   const store=memory({[STORAGE_KEY]:data('2020-01-01')});
   for(let i=1;i<=MAX_RESTORE_POINTS;i++)restoreWithSafetyCopy(data(`${2020+i}-01-01`),()=>store,store.getItem(STORAGE_KEY));
   const before=store.getItem(STORAGE_KEY),points=readRestorePoints(()=>store);
-  expect(points).toHaveLength(5);expect(()=>restoreWithSafetyCopy(data('2026-01-01'),()=>store,before)).toThrow(/pleines/);
-  expect(store.getItem(STORAGE_KEY)).toBe(before);expect(readRestorePoints(()=>store)).toEqual(points);
-  removeRestorePoint(points[0].id,()=>store);restoreWithSafetyCopy(data('2026-01-01'),()=>store,before);
-  expect(readRestorePoints(()=>store)).toHaveLength(5);
+  expect(points).toHaveLength(5);
+  restoreWithSafetyCopy(data('2026-01-01'),()=>store,before);
+  const after=readRestorePoints(()=>store);
+  expect(after).toHaveLength(5);
+  expect(after.slice(0,4)).toEqual(points.slice(1));
+  expect(after[4].raw).toBe(before);
+  expect(JSON.parse(store.getItem(STORAGE_KEY)!).startDate).toBe('2026-01-01');
  });
  it('restaurer une copie préserve à son tour les données remplacées',()=>{
   const first=data('2020-01-01'),store=memory({[STORAGE_KEY]:first});

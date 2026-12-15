@@ -57,6 +57,7 @@ const RULES: Rule[] = [
   [/^(.+), c’est dimanche\.$/, m => `${translateDate(m[1])}، يوم أحد.`],
   [/^(\d{1,2} \S+ \d{4}) : (.+)\.$/, m => `${translateDate(m[1])}: ${translate(m[2])}.`],
   [/^(.+ : [\d,]+ j)( ; .+ : [\d,]+ j)*$/, m => m[0].split(' ; ').map(part => { const [, label, n] = /^(.+) : ([\d,]+) j$/.exec(part)!; return `${translate(label)}: ${n} يوم`; }).join('؛ ')],
+  [/^(.+) : (jour|mois|année)$/, m => `${translate(m[1])}: ${({ jour: 'اليوم', mois: 'الشهر', année: 'السنة' } as Record<string, string>)[m[2]]}`],
   [/^Nouvelle version disponible : (.+)\.$/, m => `نسخة جديدة متاحة: ${m[1]}.`],
   [/^(.+) \(build (.+)\)$/, m => `${m[1]} (إصدار ${m[2]})`],
 ];

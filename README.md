@@ -50,6 +50,7 @@ Pendant une session ouverte, la date et les soldes se réactualisent au retour a
 ## Premier lancement, langue et mises à jour
 
 - Au premier lancement (aucune donnée), une carte demande la date de début d'activité, le régime annuel et l'option d'ancienneté ; sur Android, elle propose aussi de restaurer la sauvegarde Google Drive.
+- Saisie des dates : listes jour / mois / année (une date ancienne en trois touches) et calendrier natif en option.
 - Interface en français ou en arabe (de droite à gauche) : Paramètres → « Langue · اللغة ». Les données, exports et rapports restent en français.
 - L'application Android vérifie au plus une fois par jour la dernière version stable publiée sur GitHub Releases et affiche un bandeau « Nouvelle version disponible » ; la nouvelle APK s'installe par-dessus l'ancienne sans perte de données (même clé de signature).
 

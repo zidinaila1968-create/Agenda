@@ -34,7 +34,7 @@ try {
   assert(await page.evaluate(()=>!!navigator.serviceWorker.controller),'le service worker ne contrôle pas la page');
   await page.getByRole('button',{name:'Paramètres'}).click();
   await page.getByRole('button',{name:'Modifier la date'}).click();
-  await page.getByLabel('Date de début d’activité').fill('2025-01-01');
+  await page.getByLabel('Date de début d’activité',{exact:true}).fill('2025-01-01');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   await context.setOffline(true);
   await page.close();
@@ -44,7 +44,7 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-01-01');
   await page.getByRole('button',{name:'Paramètres'}).click();
   await page.getByRole('button',{name:'Modifier la date'}).click();
-  await page.getByLabel('Date de début d’activité').fill('2025-02-01');
+  await page.getByLabel('Date de début d’activité',{exact:true}).fill('2025-02-01');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   await page.reload();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-02-01');
@@ -59,15 +59,15 @@ try {
   await stale.getByRole('heading',{name:'Application déjà ouverte'}).waitFor();
   assert.equal(await stale.getByRole('button',{name:'Paramètres'}).count(),0);
   await page.getByRole('button',{name:'Modifier la date'}).click();
-  await page.getByLabel('Date de début d’activité').fill('2025-03-01');
+  await page.getByLabel('Date de début d’activité',{exact:true}).fill('2025-03-01');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   await page.getByRole('button',{name:'Modifier la date'}).click();
-  await page.getByLabel('Date de début d’activité').fill('2025-04-01');
+  await page.getByLabel('Date de début d’activité',{exact:true}).fill('2025-04-01');
   // Simulate a legacy writer which does not participate in Web Locks.
   await stale.evaluate(()=>{const key='mes-conges-data-v1',data=JSON.parse(localStorage.getItem(key));data.startDate='2025-05-01';localStorage.setItem(key,JSON.stringify(data));});
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   await page.getByRole('dialog').getByText(/Les données ont changé dans une autre fenêtre/).waitFor();
-  assert.equal(await page.getByLabel('Date de début d’activité').inputValue(),'2025-04-01');
+  assert.equal(await page.getByLabel('Date de début d’activité',{exact:true}).inputValue(),'2025-04-01');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-05-01');
   await stale.close();await page.reload();
   // A real JSON import preserves the exact previous local value, even offline.

@@ -470,4 +470,7 @@ export const AR: Record<string, string> = {
   'Un dimanche travaillé possède une date ou une durée incohérente.': 'يوجد أحد مشتغل بتاريخ أو مدة غير متناسقة.',
   'Un jour travaillé chevauche un congé.': 'يوم مشتغل يتداخل مع عطلة.',
   'Un jour travaillé est incompatible avec le régime shifts du même mois.': 'يوم مشتغل لا يتوافق مع نظام الشيفتات في نفس الشهر.',
+
+  'Jour': 'اليوم', 'Mois': 'الشهر',
+  'Ou avec le calendrier': 'أو من الرزنامة',
 };

@@ -87,3 +87,10 @@
 [dir=rtl] input[type=date],[dir=rtl] input[type=number],[dir=rtl] .num{direction:ltr;text-align:right}
 @media(max-width:800px){[dir=rtl] .sidebar{transform:translateX(100%)}[dir=rtl] .sidebar-open{transform:translateX(0)}[dir=rtl] .main{margin:0;width:100%}[dir=rtl] .toast{left:12px;right:12px}}
 @media print{[dir=rtl] .main{margin:0!important}}
+/* Date entry: day / month / year lists + optional calendar */
+.date-selects{display:grid;grid-template-columns:minmax(64px,.8fr) minmax(0,1.6fr) minmax(84px,1fr);gap:8px}
+.date-native{display:flex;align-items:center;gap:10px;margin-top:8px}
+.date-native>span{font-size:11px;color:#8a9a8e;white-space:nowrap}
+.field .date-native input{width:auto;flex:1;min-height:38px;padding:7px 10px;font-size:14px}
+fieldset.date-field{border:0;padding:0;min-width:0}
+.date-field>legend{display:block;padding:0;font-size:11px;font-weight:700;color:#5d7062;margin-bottom:7px}

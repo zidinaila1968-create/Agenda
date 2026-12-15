@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DateField } from './DateField';
 import { ANNUAL_RATES, DEFAULT_ANNUAL_RATE, annualRateLabel, dateValid, type AnnualRate } from './domain';
 
 export const WELCOME_KEY = 'mes-conges-welcome-done';
@@ -32,7 +33,7 @@ export function Welcome({ today, canRestore, onStart, onRestore, onLater }: Prop
       )}
       <form onSubmit={submit} className="welcome-form">
         <p className="muted">Première utilisation : deux informations suffisent pour calculer vos congés annuels.</p>
-        <label className="field"><span>Date de début d’activité</span><input type="date" aria-label="Date de début d’activité" value={startDate} max={today} onChange={e => setStartDate(e.target.value)} required /></label>
+        <DateField label="Date de début d’activité" value={startDate} max={today} onChange={setStartDate} />
         <label className="field"><span>Votre régime de congé annuel</span>
           <select aria-label="Votre régime de congé annuel" value={rate} onChange={e => setRate(Number(e.target.value) as AnnualRate)}>
             {ANNUAL_RATES.map(r => <option key={r} value={r}>{annualRateLabel(r)}</option>)}

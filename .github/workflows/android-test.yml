@@ -1,0 +1,155 @@
+name: Android test APK
+
+on:
+  push:
+    branches: [main, arena/214d0d9d-agenda]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build APK
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # publish the APK as a GitHub Release (push builds with the permanent key only)
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # GitHub's ubuntu runner already includes the Android SDK. Install only if missing.
+      - name: Ensure Android SDK components are available
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:?ANDROID_HOME is not set by the runner}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
+      - run: npm ci
+      - run: npm test
+      - name: Test Google Cloud setup helper (mocked)
+        run: npm run test:setup:google
+      - name: Test Android export staging on JVM
+        run: android/scripts/test-export-staging.sh
+      - name: Test offline web app in Chrome
+        shell: bash
+        run: |
+          set +e
+          CHROME_PATH="$(command -v google-chrome)" npm run test:offline > "$RUNNER_TEMP/offline.log" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/offline.log"
+          if (( code != 0 )); then
+            details=$(tail -c 3000 "$RUNNER_TEMP/offline.log" | sed ':a;N;$!ba;s/\n/ %0A /g')
+            echo "::error title=Offline test::$details"
+            exit "$code"
+          fi
+      - name: Test sync storage in Chromium (mock Drive)
+        run: CHROME_PATH="$(command -v google-chrome)" npm run test:sync:browser
+      - name: Test responsive layouts in Chrome
+        shell: bash
+        run: |
+          set +e
+          CHROME_PATH="$(command -v google-chrome)" npm run test:responsive > "$RUNNER_TEMP/responsive.log" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/responsive.log"
+          if (( code != 0 )); then
+            details=$(tail -c 3000 "$RUNNER_TEMP/responsive.log" | sed ':a;N;$!ba;s/\n/ %0A /g')
+            echo "::error title=Responsive test::$details"
+            exit "$code"
+          fi
+      - name: Build and verify test APK
+        id: apk
+        env:
+          TEST_KEY_B64: ${{ secrets.MES_CONGES_ANDROID_TEST_KEY }}
+          KEYSTORE_B64: ${{ secrets.MES_CONGES_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.MES_CONGES_KEYSTORE_PASSWORD }}
+          ANDROID_BUILD_TOOLS_VERSION: 35.0.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_VERSION_CODE="$((1000 + GITHUB_RUN_NUMBER))"
+          umask 077
+          if [[ -n "${KEYSTORE_B64:-}" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            KS="$RUNNER_TEMP/mes-conges.p12"
+            trap 'rm -f "$KS"' EXIT
+            # The secret may start with a line "motdepasse:<password>", followed by the base64 keystore.
+            first="$(printf '%s\n' "$KEYSTORE_B64" | head -n1 | tr -d '\r')"
+            if [[ "$first" == motdepasse:* ]]; then
+              KEYSTORE_PASSWORD="${first#motdepasse:}"
+              echo "::add-mask::$KEYSTORE_PASSWORD"
+              printf '%s\n' "$KEYSTORE_B64" | tail -n +2 | tr -d ' \r\n' | base64 --decode > "$KS"
+            else
+              printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 --decode > "$KS"
+            fi
+            : "${KEYSTORE_PASSWORD:?Mot de passe du keystore manquant}"
+            unset KEYSTORE_B64 TEST_KEY_B64
+            export ANDROID_KEYSTORE="$KS" ANDROID_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
+            signing=permanent
+          elif [[ -n "${TEST_KEY_B64:-}" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            KEY="$RUNNER_TEMP/mes-conges-test-key.pk8"
+            trap 'rm -f "$KEY"' EXIT
+            umask 077
+            printf '%s' "$TEST_KEY_B64" | base64 --decode > "$KEY"
+            unset TEST_KEY_B64
+            export ANDROID_TEST_PRIVATE_KEY="$KEY"
+            signing=stable-test-key
+          else
+            unset TEST_KEY_B64
+            signing=ephemeral-test-key
+          fi
+          unset KEYSTORE_B64
+          android/scripts/build-test.sh
+          sha1="$(cat release/signing-sha1.txt)"
+          echo "signing=$signing" >> "$GITHUB_OUTPUT"
+          echo "sha1=$sha1" >> "$GITHUB_OUTPUT"
+          {
+            echo "### APK Mes Congés"
+            echo "- Signature : \`$signing\`$([[ $signing == permanent ]] || echo ' (clé non permanente : SHA-1 à ne pas enregistrer dans Google Cloud)')"
+            echo "- SHA-1 du certificat (à copier dans Google Cloud) : \`$sha1\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload APK to workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MesConges-test-${{ github.run_number }}
+          path: release/MesConges-test.apk
+          if-no-files-found: error
+          retention-days: 30
+      # Only APKs signed with the permanent key are published: they install as updates over each
+      # other and keep the SHA-1 registered in Google Cloud. Builds from main are the "latest" release.
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request' && steps.apk.outputs.signing == 'permanent'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA1: ${{ steps.apk.outputs.sha1 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/app/src/main/AndroidManifest.xml | head -n1)"
+          tag="v${version}-build${GITHUB_RUN_NUMBER}"
+          cp release/MesConges-test.apk "release/MesConges-${version}-build${GITHUB_RUN_NUMBER}.apk"
+          notes="Version ${version}, build ${GITHUB_RUN_NUMBER} (versionCode $((1000 + GITHUB_RUN_NUMBER))), commit ${GITHUB_SHA::7}.
+
+          Installation : ouvrez ce fichier APK sur le téléphone. Il s'installe par-dessus la version précédente signée avec la même clé, sans perdre les données.
+
+          SHA-1 du certificat : ${SHA1}"
+          flags=()
+          if [[ "$GITHUB_REF_NAME" != "${{ github.event.repository.default_branch }}" ]]; then flags+=(--prerelease); else flags+=(--latest); fi
+          gh release create "$tag" "release/MesConges-${version}-build${GITHUB_RUN_NUMBER}.apk" \
+            --target "$GITHUB_SHA" --title "Mes Congés ${version} (build ${GITHUB_RUN_NUMBER})" --notes "$notes" "${flags[@]}"

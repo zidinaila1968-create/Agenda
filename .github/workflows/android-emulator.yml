@@ -1,0 +1,61 @@
+name: Android emulator smoke test
+on:
+  push:
+    branches: [main, arena/214d0d9d-agenda]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    name: WebView and export on Android emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build disposable APK and signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_BUILD_TOOLS_VERSION=35.0.0
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          npm ci
+          unset ANDROID_TEST_PRIVATE_KEY
+          android/scripts/build-test.sh
+      - name: Enable hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on Android 11 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: android/scripts/test-emulator.sh
+      - name: Report emulator failure details
+        if: failure()
+        shell: bash
+        run: |
+          if [[ -f .cache/android-instrumentation/result.txt ]]; then
+            cat .cache/android-instrumentation/result.txt
+            details=$(tail -c 4000 .cache/android-instrumentation/result.txt | sed ':a;N;$!ba;s/\n/ %0A /g')
+            echo "::error title=Android emulator::$details"
+          fi

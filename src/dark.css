@@ -679,6 +679,73 @@ html[data-theme=dark] .profile-form input {
     border: 1px solid #3c4c38;
     background: #191e13
 }
+html[data-theme=dark] .request-overlay {
+    background: #253a2ef5
+}
+html[data-theme=dark] .request-toolbar {
+    color: #f5f5f5
+}
+html[data-theme=dark] .request-toolbar .icon-button {
+    background: #141a16;
+    color: #dfe8e4
+}
+html[data-theme=dark] .request-sheet {
+    background: #141a16;
+    color: #e7efec;
+    box-shadow: 0 20px 60px #00000044
+}
+html[data-theme=dark] .request-field span {
+    color: #ccd6d0
+}
+html[data-theme=dark] .request-signatures div {
+    border-top: 1px solid #5b6960
+}
+html[data-theme=dark] .request-sheet footer {
+    color: #c3cbc4
+}
+@media print {
+    html[data-theme=dark] body.request-open .request-overlay {
+        background: #141a16
+    }
+}
+html[data-theme=dark] .simulator-form .field {
+    color: #d0dcd5
+}
+html[data-theme=dark] .simulator-form input[type=number] {
+    border: 1px solid #3c4c38;
+    background: #191e13
+}
+html[data-theme=dark] .simulator-result>div {
+    background: #1a2216;
+    border: 1px solid #3a4e32
+}
+html[data-theme=dark] .simulator-result span {
+    color: #cad3cd
+}
+html[data-theme=dark] .simulator-result b {
+    color: #e0ebe5
+}
+html[data-theme=dark] .simulator-result .sim-total {
+    background: #355544;
+    border-color: #4c7a62
+}
+html[data-theme=dark] .simulator-result .sim-total span {
+    color: #d7e9d2
+}
+html[data-theme=dark] .simulator-result .sim-total b {
+    color: #f5f5f5
+}
+html[data-theme=dark] .simulator-result .sim-after.negative {
+    background: #221816;
+    border-color: #543832
+}
+html[data-theme=dark] .simulator-result .sim-after.negative b {
+    color: #e0b5ae
+}
+html[data-theme=dark] .sim-warning {
+    color: #e9dbc6;
+    background: #242017
+}
 /* Hand-tuned dark theme details (appended to the generated dark.css). */
 html[data-theme=dark] input,html[data-theme=dark] select,html[data-theme=dark] textarea{background:#18221c;color:#e5ece6;border-color:#34443a}
 html[data-theme=dark] input::placeholder{color:#8fa194}

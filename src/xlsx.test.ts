@@ -4,7 +4,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { reportXlsx } from './xlsx';
 import type { Report } from './reports';
 
-const report:Report={year:2025,asOf:'2025-08-01',leaves:[{start:'2025-01-01',end:'2025-01-02',daysInYear:2,totalDays:2,comp:0,annual:2,sources:'Droit & repos'}],work:[{date:'2025-03-02',kind:'Dimanche travaillé',hours:12,name:'<fête>',note:'=1+1'}],shifts:[{month:'2025-03',count:4,earned:2.5}],sources:[{label:' +1',kind:'Annuel',earned:30,used:2,remaining:28,expiry:'2026-05-31',status:'Disponible'}]};
+const report:Report={year:2025,asOf:'2025-08-01',leaves:[{start:'2025-01-01',end:'2025-01-02',daysInYear:2,totalDays:2,comp:0,annual:2,sources:'Droit & repos',type:'Congé payé (soldes)',note:''}],work:[{date:'2025-03-02',kind:'Dimanche travaillé',hours:12,name:'<fête>',note:'=1+1'}],shifts:[{month:'2025-03',count:4,earned:2.5}],sources:[{label:' +1',kind:'Annuel',earned:30,used:2,remaining:28,expiry:'2026-05-31',status:'Disponible'}]};
 
 describe('export Excel OOXML',()=>{
  it('produit quatre feuilles, des valeurs numériques et des textes littéraux sans formules',()=>{

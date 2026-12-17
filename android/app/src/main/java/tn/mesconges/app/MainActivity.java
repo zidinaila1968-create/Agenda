@@ -29,7 +29,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
-/** Test shell. Only bundled content may access the native bridge (exports and Google Drive backup). */
+/** Application shell. Only bundled content may access the native bridge (exports and Google Drive backup). */
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int PICK_FILE = 91;
@@ -82,8 +82,8 @@ public final class MainActivity extends Activity {
         view.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onJsConfirm(WebView webView, String url, String message, final JsResult result) {
                 new AlertDialog.Builder(MainActivity.this).setMessage(message)
-                    .setPositiveButton("Confirmer", new DialogInterface.OnClickListener() { public void onClick(DialogInterface dialog, int which) { result.confirm(); } })
-                    .setNegativeButton("Annuler", new DialogInterface.OnClickListener() { public void onClick(DialogInterface dialog, int which) { result.cancel(); } })
+                    .setPositiveButton(Lang.t(MainActivity.this, "Confirmer"), new DialogInterface.OnClickListener() { public void onClick(DialogInterface dialog, int which) { result.confirm(); } })
+                    .setNegativeButton(Lang.t(MainActivity.this, "Annuler"), new DialogInterface.OnClickListener() { public void onClick(DialogInterface dialog, int which) { result.cancel(); } })
                     .setOnCancelListener(new DialogInterface.OnCancelListener() { public void onCancel(DialogInterface dialog) { result.cancel(); } }).show();
                 return true;
             }
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
                 } catch (Exception ex) {
                     fileCallback = null;
                     callback.onReceiveValue(null);
-                    Toast.makeText(MainActivity.this, "Impossible d’ouvrir le sélecteur de fichiers.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Impossible d’ouvrir le sélecteur de fichiers."), Toast.LENGTH_LONG).show();
                     return true;
                 }
             }
@@ -146,16 +146,17 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void saveExcel(final String encoded) {
             if (encoded == null || encoded.length() > 5000000) {
-                runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); }});
+                runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Document trop volumineux."), Toast.LENGTH_LONG).show(); }});
                 return;
             }
             try {
                 createDocument(Base64.decode(encoded, Base64.NO_WRAP), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "mes-conges-rapport.xlsx");
             } catch (IllegalArgumentException ex) {
-                runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, "Document Excel invalide.", Toast.LENGTH_LONG).show(); }});
+                runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Document Excel invalide."), Toast.LENGTH_LONG).show(); }});
             }
         }
         @JavascriptInterface public String googleAccount() { return drive.account(); }
+        @JavascriptInterface public void setLanguage(String lang) { Lang.set(getApplicationContext(), lang); Reminders.renameChannel(getApplicationContext()); }
         @JavascriptInterface public void connectGoogle(final String id) {
             runOnUiThread(new Runnable() { public void run() {
                 if (pendingGoogle != null) reply.send(pendingGoogle, 0, "", "cancelled");
@@ -201,7 +202,7 @@ public final class MainActivity extends Activity {
                     try {
                         startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
                     } catch (Exception ignored) {
-                        Toast.makeText(MainActivity.this, "Réglages indisponibles.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Réglages indisponibles."), Toast.LENGTH_LONG).show();
                     }
                 }
             }});
@@ -212,7 +213,7 @@ public final class MainActivity extends Activity {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (Exception ex) {
-                    Toast.makeText(MainActivity.this, "Aucun navigateur disponible.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Aucun navigateur disponible."), Toast.LENGTH_LONG).show();
                 }
             }});
         }
@@ -225,13 +226,13 @@ public final class MainActivity extends Activity {
                     PrintManager manager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
                     if (manager == null) throw new IllegalStateException("Service d’impression indisponible");
                     manager.print("Rapport Mes Congés", view.createPrintDocumentAdapter("Rapport Mes Congés"), null);
-                } catch (Exception ex) { Toast.makeText(MainActivity.this, "Impression indisponible sur cet appareil.", Toast.LENGTH_LONG).show(); }
+                } catch (Exception ex) { Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Impression indisponible sur cet appareil."), Toast.LENGTH_LONG).show(); }
             }});
         }
         private void createDocument(final byte[] content, final String mime, final String filename) {
             runOnUiThread(new Runnable() { public void run() {
-                if (content == null || content.length > 5000000) { Toast.makeText(MainActivity.this, "Document trop volumineux.", Toast.LENGTH_LONG).show(); return; }
-                if (pendingBackup != null) { Toast.makeText(MainActivity.this, "Un enregistrement est déjà en cours.", Toast.LENGTH_LONG).show(); return; }
+                if (content == null || content.length > 5000000) { Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Document trop volumineux."), Toast.LENGTH_LONG).show(); return; }
+                if (pendingBackup != null) { Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Un enregistrement est déjà en cours."), Toast.LENGTH_LONG).show(); return; }
                 try {
                     pendingBackup = PendingExport.stage(getFilesDir(), content);
                     Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -242,7 +243,7 @@ public final class MainActivity extends Activity {
                 } catch (Exception ex) {
                     PendingExport.remove(getFilesDir(), pendingBackup);
                     pendingBackup = null;
-                    Toast.makeText(MainActivity.this, "Impossible de préparer l’enregistrement. Les données locales sont conservées.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, Lang.t(MainActivity.this, "Impossible de préparer l’enregistrement. Les données locales sont conservées."), Toast.LENGTH_LONG).show();
                 }
             }});
         }
@@ -273,7 +274,7 @@ public final class MainActivity extends Activity {
                 fileCallback = null;
             } else if (resultCode == RESULT_OK) {
                 // A recreated WebView cannot receive the old input callback. Never import silently.
-                Toast.makeText(this, "Sélection interrompue : choisissez à nouveau la sauvegarde.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, Lang.t(this, "Sélection interrompue : choisissez à nouveau la sauvegarde."), Toast.LENGTH_LONG).show();
             }
         } else if (requestCode == CREATE_BACKUP) {
             PendingExport.Handle handle = pendingBackup;
@@ -285,12 +286,12 @@ public final class MainActivity extends Activity {
                         if (out == null) throw new IOException("Document indisponible");
                         out.write(backup);
                     }
-                    Toast.makeText(this, "Document enregistré.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, Lang.t(this, "Document enregistré."), Toast.LENGTH_LONG).show();
                 } else if (resultCode == RESULT_OK) {
                     throw new IOException("Destination indisponible");
                 }
             } catch (Exception ex) {
-                Toast.makeText(this, "Échec de l’enregistrement ; le fichier choisi peut être incomplet. Les données locales sont conservées.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, Lang.t(this, "Échec de l’enregistrement ; le fichier choisi peut être incomplet. Les données locales sont conservées."), Toast.LENGTH_LONG).show();
             } finally { PendingExport.remove(getFilesDir(), handle); }
         }
     }
@@ -312,7 +313,13 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** Back closes the open dialog or menu, then returns to the dashboard, then leaves the app. */
     @Override public void onBackPressed() {
-        if (view.canGoBack()) view.goBack(); else super.onBackPressed();
+        if (view == null) { super.onBackPressed(); return; }
+        view.evaluateJavascript("(function(){try{return !!(window.__mesCongesBack&&window.__mesCongesBack());}catch(e){return false;}})()", new ValueCallback<String>() {
+            public void onReceiveValue(String handled) {
+                if (!"true".equals(handled)) finish();
+            }
+        });
     }
 }

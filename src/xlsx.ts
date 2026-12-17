@@ -25,7 +25,7 @@ function sheet(rows:Cell[][]):string {
 /** Real OOXML workbook. Dates are ISO text to avoid timezone/locale conversions. */
 export function reportXlsx(report:Report):Uint8Array {
   const sheets:{name:string;rows:Cell[][]}[]=[
-    {name:'Congés',rows:[['Rapport Mes Congés',report.year],['Situation des sources au',report.asOf],[],['Début','Fin','Jours dans l’année','Jours totaux','Compensatoire total','Annuel total','Sources totales'],...report.leaves.map(l=>[l.start,l.end,l.daysInYear,l.totalDays,l.comp,l.annual,l.sources])]},
+    {name:'Congés',rows:[['Rapport Mes Congés',report.year],['Situation des sources au',report.asOf],[],['Début','Fin','Jours dans l’année','Jours totaux','Compensatoire total','Annuel total','Sources totales','Type','Motif'],...report.leaves.map(l=>[l.start,l.end,l.daysInYear,l.totalDays,l.comp,l.annual,l.sources,l.type,l.note])]},
     {name:'Travail',rows:[['Date','Type','Heures','Occasion','Note'],...report.work.map(w=>[w.date,w.kind,w.hours,w.name,w.note])]},
     {name:'Shifts',rows:[['Mois','Nombre','Jours compensatoires acquis'],...report.shifts.map(s=>[s.month,s.count,s.earned])]},
     {name:'Sources',rows:[['Situation au',report.asOf],['Libellé','Type','Acquis','Utilisé','Restant','Expiration','Statut'],...report.sources.map(s=>[s.label,s.kind,s.earned,s.used,s.remaining,s.expiry,s.status])]},

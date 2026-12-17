@@ -130,3 +130,13 @@ fieldset.date-field{border:0;padding:0;min-width:0}
 @media(max-width:480px){.about-card{flex-direction:column;padding:22px 18px;gap:14px}.about-card h2{font-size:24px}}
 @media (prefers-reduced-motion:reduce){.love-heart,.about-mark svg{animation:none}}
 @media print{.side-signature{display:none}.app-signature{margin-top:24px}.love-heart{animation:none}}
+/* 0.16 — working-day leaves, leave types, profile button */
+.violet-dot{background:#a48fc4}
+.after-leave{display:flex;justify-content:space-between;gap:10px;border-top:1px dashed #dfe7dc;margin-top:8px;padding-top:9px;color:#33503f}
+.after-leave b{white-space:nowrap}
+.preview .back-date{color:#2f5a3e;margin-top:6px}
+button.side-profile{width:100%;background:transparent;text-align:start;cursor:pointer;border-radius:10px}
+button.side-profile:hover{background:#f6f8f4}
+button.side-profile>span:nth-child(2){flex:1;min-width:0}
+button.side-profile b,button.side-profile small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.top-avatar{border:0;cursor:pointer}

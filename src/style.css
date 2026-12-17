@@ -94,3 +94,11 @@
 .field .date-native input{width:auto;flex:1;min-height:38px;padding:7px 10px;font-size:14px}
 fieldset.date-field{border:0;padding:0;min-width:0}
 .date-field>legend{display:block;padding:0;font-size:11px;font-weight:700;color:#5d7062;margin-bottom:7px}
+/* Reminders and holiday list */
+.reminders-panel{display:grid;gap:10px}
+.reminders-panel p{margin:0}
+.status-ok{color:#4f7656;font-weight:700}
+.reminder-invite{margin:0 0 22px;border:1px solid #d9e8df;background:linear-gradient(135deg,#fbfdfb,#f1f7f3)}
+.reminder-invite p{margin:0 0 12px}
+.holiday-sync{align-items:center;flex-wrap:wrap}
+.holiday-sync span{flex:1;min-width:200px}

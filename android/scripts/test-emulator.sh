@@ -23,11 +23,11 @@ adb wait-for-device
 adb install -r "$ROOT/release/MesConges-test.apk"
 adb install -r "$WORK/instrumentation.apk"
 set +e
-timeout 150 adb shell am instrument -w -r tn.mesconges.instrumentation/tn.mesconges.instrumentation.SmokeInstrumentation > "$WORK/result.txt" 2>&1
+timeout 210 adb shell am instrument -w -r tn.mesconges.instrumentation/tn.mesconges.instrumentation.SmokeInstrumentation > "$WORK/result.txt" 2>&1
 status=$?
 set -e
 cat "$WORK/result.txt"
-if (( status != 0 )) || ! grep -q 'PASS: Android WebView, recreated JSON export, CSV, Excel, print job and Drive bridge' "$WORK/result.txt" || ! grep -q 'INSTRUMENTATION_CODE: -1' "$WORK/result.txt"; then
+if (( status != 0 )) || ! grep -q 'PASS: Android WebView, recreated JSON export, CSV, Excel, print job, Drive bridge and reminders' "$WORK/result.txt" || ! grep -q 'INSTRUMENTATION_CODE: -1' "$WORK/result.txt"; then
   echo 'Android instrumentation failed.' >&2
   exit 1
 fi

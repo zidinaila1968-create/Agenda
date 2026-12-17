@@ -52,13 +52,35 @@ const ISLAMIC_NAMES: Record<string, string[]> = {
 };
 /** Personal holidays near an estimate which look like the same feast replace that estimate. */
 const RELIGIOUS_NAME = /a[iï]d|eid|fitr|idha|adha|kebir|seghir|s[ée]ghir|h[ée]gire|hijri|mou?led|mawlid|mouharram|ras el|عيد|مولد|هجري|الهجرية|رأس السنة/i;
+/**
+ * Official first days announced in Tunisia, keyed by the estimated first day (several feasts of the
+ * same kind can fall in one Gregorian year). Loaded from the published list (holiday-updates.ts);
+ * a correction further than OFFICIAL_MAX_SHIFT days from the estimate is ignored.
+ */
+let officialIslamic: Record<string, string> = {};
+export const OFFICIAL_MAX_SHIFT = 3;
+export function setOfficialIslamic(map: Record<string, string>) {
+  const next: Record<string, string> = {};
+  for (const [estimate, official] of Object.entries(map)) {
+    if (!dateValid(estimate) || !dateValid(official)) continue;
+    const shift = Math.abs(Date.parse(official + 'T00:00:00Z') - Date.parse(estimate + 'T00:00:00Z')) / 86400000;
+    if (shift <= OFFICIAL_MAX_SHIFT) next[estimate] = official;
+  }
+  officialIslamic = next;
+}
+/** Estimated first days of every feast in a year: [kind, YYYY-MM-DD]. */
+export function islamicEstimates(year: number): [string, string][] {
+  return (ISLAMIC[year] ?? '').split(' ').filter(Boolean).map(code => [code[0], `${year}-${code.slice(1, 3)}-${code.slice(3, 5)}`]);
+}
+export const isOfficialHoliday = (id: string) => id.startsWith('relig-') && id.endsWith('-ok');
 export function religiousHolidays(year: number, data?: Data): Holiday[] {
   const out: Holiday[] = [];
-  for (const y of [year - 1, year]) for (const code of (ISLAMIC[y] ?? '').split(' ').filter(Boolean)) {
-    const kind = code[0], first = `${y}-${code.slice(1, 3)}-${code.slice(3, 5)}`;
+  for (const y of [year - 1, year]) for (const [kind, estimate] of islamicEstimates(y)) {
+    const official = officialIslamic[estimate];
+    const first = official ?? estimate;
     const names = ISLAMIC_NAMES[kind] ?? [];
     if (data && data.holidays.some(h => RELIGIOUS_NAME.test(h.name) && h.date >= addDays(first, -3) && h.date <= addDays(first, names.length + 2))) continue;
-    names.forEach((name, i) => { const date = addDays(first, i); if (date.startsWith(`${year}-`)) out.push({ id: `relig-${date}-${kind}${i}`, date, name }); });
+    names.forEach((name, i) => { const date = addDays(first, i); if (date.startsWith(`${year}-`)) out.push({ id: `relig-${date}-${kind}${i}${official ? '-ok' : ''}`, date, name }); });
   }
   return out;
 }
@@ -124,6 +146,11 @@ export function credits(data: Data, asOf = today(), excludeLeaveId?: string): Cr
     }
   }
   return out;
+}
+/** A Sunday (outside a shifts month) or a public holiday not yet recorded, outside a leave and not dismissed. */
+export function needsWorkPrompt(data: Data, date: string): boolean {
+  if (data.leaves.some(l => l.start <= date && l.end >= date) || data.work.some(w => w.date === date) || data.dismissed.includes(date)) return false;
+  return !!holidayName(data, date) || (isSunday(date) && !data.shifts.some(s => s.month === date.slice(0, 7)));
 }
 export function availableCredits(data: Data, asOf = today(), excludeLeaveId?: string) { return credits(data,asOf,excludeLeaveId).filter(c => c.available > 0 && (!c.expiry || c.expiry >= asOf)).sort((a,b) => a.order.localeCompare(b.order) || a.id.localeCompare(b.id)); }
 export function balances(data: Data, asOf = today()) { const list=availableCredits(data,asOf); return { comp:list.filter(c=>c.kind==='comp').reduce((s,c)=>s+c.available,0), annual:list.filter(c=>c.kind==='annual').reduce((s,c)=>s+c.available,0) }; }

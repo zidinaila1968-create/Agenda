@@ -66,3 +66,8 @@ sha1=$(sed -n 's/^Signer #1 certificate SHA-1 digest: //p' "$WORK/certs.txt" | h
 echo "$sha1" > "$ROOT/release/signing-sha1.txt"
 echo "Signing certificate SHA-1: $sha1"
 echo "Test APK: $ROOT/release/MesConges-test.apk"
+# Google Play App Bundle. Optional: a failure here never blocks the APK.
+if [[ "${BUILD_AAB:-1}" == 1 ]]; then
+  export WORK PLATFORM BT ROOT
+  "$ROOT/android/scripts/build-aab.sh" || echo "::warning title=App Bundle::Construction du fichier .aab impossible (l'APK reste valable)."
+fi

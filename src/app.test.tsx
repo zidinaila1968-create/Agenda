@@ -52,7 +52,7 @@ describe('interface utilisateur',()=>{
   localStorage.setItem(STORAGE_KEY,JSON.stringify(data));vi.spyOn(window,'confirm').mockReturnValue(true);
   render(<App/>);fireEvent.click(screen.getByRole('button',{name:'Historique'}));
   fireEvent.click(screen.getByRole('button',{name:'Modifier le congé'}));
-  fireEvent.change(screen.getByLabelText('Nombre de jours'),{target:{value:'2'}});
+  fireEvent.change(screen.getByLabelText('Jours ouvrables'),{target:{value:'2'}});
   fireEvent.change(screen.getByLabelText(/Repos compensatoire ·/),{target:{value:'2'}});
   fireEvent.click(screen.getByRole('button',{name:/Confirmer le congé/}));
   const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)!);

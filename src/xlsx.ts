@@ -7,6 +7,7 @@ type Cell = string | number;
 
 function xml(value:string):string {
   // XML 1.0 cannot represent these characters. Fail explicitly instead of silently altering data.
+// eslint-disable-next-line no-control-regex -- characters forbidden in XML 1.0
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(value) || /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(value) || value.length > 32767)
     throw Error('Une valeur contient des caractères incompatibles avec Excel ou dépasse 32 767 caractères.');
   return value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -25,7 +26,7 @@ function sheet(rows:Cell[][]):string {
 /** Real OOXML workbook. Dates are ISO text to avoid timezone/locale conversions. */
 export function reportXlsx(report:Report):Uint8Array {
   const sheets:{name:string;rows:Cell[][]}[]=[
-    {name:'Congés',rows:[['Rapport Mes Congés',report.year],['Situation des sources au',report.asOf],[],['Début','Fin','Jours dans l’année','Jours totaux','Compensatoire total','Annuel total','Sources totales'],...report.leaves.map(l=>[l.start,l.end,l.daysInYear,l.totalDays,l.comp,l.annual,l.sources])]},
+    {name:'Congés',rows:[['Rapport Mes Congés',report.year],['Situation des sources au',report.asOf],[],['Début','Fin','Jours dans l’année','Jours totaux','Compensatoire total','Annuel total','Sources totales','Type','Motif'],...report.leaves.map(l=>[l.start,l.end,l.daysInYear,l.totalDays,l.comp,l.annual,l.sources,l.type,l.note])]},
     {name:'Travail',rows:[['Date','Type','Heures','Occasion','Note'],...report.work.map(w=>[w.date,w.kind,w.hours,w.name,w.note])]},
     {name:'Shifts',rows:[['Mois','Nombre','Jours compensatoires acquis'],...report.shifts.map(s=>[s.month,s.count,s.earned])]},
     {name:'Sources',rows:[['Situation au',report.asOf],['Libellé','Type','Acquis','Utilisé','Restant','Expiration','Statut'],...report.sources.map(s=>[s.label,s.kind,s.earned,s.used,s.remaining,s.expiry,s.status])]},

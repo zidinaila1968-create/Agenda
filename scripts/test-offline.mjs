@@ -32,7 +32,7 @@ try {
   await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('service worker non prêt')),15000))]));
   await page.reload();
   assert(await page.evaluate(()=>!!navigator.serviceWorker.controller),'le service worker ne contrôle pas la page');
-  await page.getByRole('button',{name:'Paramètres'}).click();
+  await page.getByRole('button',{name:'Paramètres',exact:true}).click();
   await page.getByRole('button',{name:'Modifier la date'}).click();
   await page.getByLabel('Date de début d’activité',{exact:true}).fill('2025-01-01');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
@@ -42,7 +42,7 @@ try {
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(url);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-01-01');
-  await page.getByRole('button',{name:'Paramètres'}).click();
+  await page.getByRole('button',{name:'Paramètres',exact:true}).click();
   await page.getByRole('button',{name:'Modifier la date'}).click();
   await page.getByLabel('Date de début d’activité',{exact:true}).fill('2025-02-01');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
@@ -52,12 +52,12 @@ try {
   await page.reload();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')).startDate),'2025-02-01');
   // Participating tabs cannot edit concurrently. An old version can still write, so the stale check remains essential.
-  await page.getByRole('button',{name:'Paramètres'}).click();
+  await page.getByRole('button',{name:'Paramètres',exact:true}).click();
   const stale=await context.newPage();
   stale.on('pageerror',error=>errors.push(error.message));
   await stale.goto(url);
   await stale.getByRole('heading',{name:'Application déjà ouverte'}).waitFor();
-  assert.equal(await stale.getByRole('button',{name:'Paramètres'}).count(),0);
+  assert.equal(await stale.getByRole('button',{name:'Paramètres',exact:true}).count(),0);
   await page.getByRole('button',{name:'Modifier la date'}).click();
   await page.getByLabel('Date de début d’activité',{exact:true}).fill('2025-03-01');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
@@ -72,7 +72,7 @@ try {
   await stale.close();await page.reload();
   // A real JSON import preserves the exact previous local value, even offline.
   await context.setOffline(true);
-  await page.getByRole('button',{name:'Paramètres'}).click();
+  await page.getByRole('button',{name:'Paramètres',exact:true}).click();
   const oldRaw=await page.evaluate(()=>localStorage.getItem('mes-conges-data-v1'));
   const imported=JSON.parse(oldRaw);imported.startDate='2024-01-01';
   page.once('dialog',dialog=>dialog.accept());
@@ -157,7 +157,7 @@ try {
   await recovery.getByText('Tableau de bord',{exact:true}).first().waitFor();
   assert.equal((await recovery.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-data-v1')))).leaves.length,0);
   assert.equal(await recovery.evaluate(()=>JSON.parse(localStorage.getItem('mes-conges-restore-points-v1')).points[0].raw),original);
-  await recovery.getByRole('button',{name:'Paramètres'}).click();
+  await recovery.getByRole('button',{name:'Paramètres',exact:true}).click();
   const preserved=recovery.waitForEvent('download');await recovery.getByRole('button',{name:'Exporter copie 1'}).click();
   assert.equal(await readFile(await (await preserved).path(),'utf8'),original);
   await recoveryContext.close();

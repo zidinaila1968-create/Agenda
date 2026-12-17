@@ -5,10 +5,10 @@ describe('règles métier',()=>{
  it('un dimanche travaillé apporte deux jours',()=>expect(balances(base(),'2025-02-01').comp).toBe(4));
  it('ne transforme pas un jour férié en crédit',()=>{const d=emptyData();d.work=[{id:'h',date:'2023-01-01',type:'holiday',hours:12}];expect(isSunday('2023-01-01')).toBe(true);expect(holidayName(d,'2023-01-01')).toBeTruthy();expect(balances(d,'2023-02-01').comp).toBe(0)});
  it('consomme les crédits anciens en premier et garde la trace',()=>{const d=base();const l=buildLeave(d,'2025-03-01',3,3,0,'2025-02-01');expect(l.allocations.map(a=>[a.creditId,a.amount])).toEqual([['work:a',2],['work:b',1]]);d.leaves.push(l);expect(balances(d,'2025-02-01').comp).toBe(1)});
- it('calcule une période inclusive et refuse les chevauchements',()=>{const d=base();const l=buildLeave(d,'2025-03-01',3,3,0,'2025-02-01');expect(l.end).toBe('2025-03-03');d.leaves.push(l);expect(()=>buildLeave(d,'2025-03-03',1,1,0,'2025-02-01')).toThrow(/chevauche/);expect(addDays('2024-02-28',1)).toBe('2024-02-29')});
+ it('calcule une période inclusive et refuse les chevauchements',()=>{const d=base();const l=buildLeave(d,'2025-03-01',3,3,0,'2025-02-01');expect(l.end).toBe('2025-03-04');d.leaves.push(l);expect(()=>buildLeave(d,'2025-03-03',1,1,0,'2025-02-01')).toThrow(/chevauche/);expect(addDays('2024-02-28',1)).toBe('2024-02-29')});
  it('reporte les shifts et les rattache au mois où le seuil est atteint',()=>{const d=emptyData();d.shifts=[{month:'2025-04',count:7},{month:'2025-05',count:3}];expect(credits(d,'2025-05-31').filter(c=>c.kind==='comp').map(c=>c.earned)).toEqual([1,1]);expect(shiftsCarry(d)).toBe(0)});
  it('ne compte que les mois complets terminés',()=>{const d=emptyData();d.startDate='2025-03-15';expect(balances(d,'2025-04-29').annual).toBe(0);expect(balances(d,'2025-04-30').annual).toBe(2.5)});
- it('prend les soldes annuels proches de l’expiration et accepte la répartition',()=>{const d=base();d.annual=[{year:2024,days:2.5,extended:true},{year:2025,days:10,extended:false}];const l=buildLeave(d,'2026-12-30',5,2,3,'2026-11-30');expect(l.allocations.map(a=>[a.creditId,a.amount])).toEqual([['work:a',2],['annual:2024',2.5],['annual:2025',0.5]]);expect(l.end).toBe('2027-01-03')});
+ it('prend les soldes annuels proches de l’expiration et accepte la répartition',()=>{const d=base();d.annual=[{year:2024,days:2.5,extended:true},{year:2025,days:10,extended:false}];const l=buildLeave(d,'2026-12-30',5,2,3,'2026-11-30');expect(l.allocations.map(a=>[a.creditId,a.amount])).toEqual([['work:a',2],['annual:2024',2.5],['annual:2025',0.5]]);expect(l.end).toBe('2027-01-05')});
  it('refuse un solde insuffisant et exclut les droits expirés',()=>{const d=emptyData();d.annual=[{year:2024,days:30,extended:false}];expect(balances(d,'2026-01-01').annual).toBe(0);expect(()=>buildLeave(d,'2026-01-02',1,0,1,'2026-01-01')).toThrow(/insuffisant/) });
 });
 
@@ -35,7 +35,7 @@ describe('modification et validation des sauvegardes',()=>{
  it('modifie un congé sans double-consommer les jours',()=>{
   const d=base(); const original=buildLeave(d,'2025-03-01',3,3,0,'2025-02-01'); d.leaves.push(original);
   const updated=updateLeave(d,original.id,'2025-03-01',2,2,0,'2025-02-01');
-  expect(updated.leaves[0].id).toBe(original.id);expect(updated.leaves[0].end).toBe('2025-03-02');
+  expect(updated.leaves[0].id).toBe(original.id);expect(updated.leaves[0].end).toBe('2025-03-03');
   expect(balances(updated,'2025-02-01').comp).toBe(2);expect(d.leaves[0].days).toBe(3);
  });
  it('garde le congé original intact si la modification échoue',()=>{
@@ -44,7 +44,8 @@ describe('modification et validation des sauvegardes',()=>{
   expect(d.leaves[0]).toEqual(original); expect(balances(d,'2025-02-01').comp).toBe(1);
  });
  it('empêche un congé sur une journée travaillée',()=>{
-  const d=base();expect(()=>buildLeave(d,'2025-01-05',1,1,0,'2025-02-01')).toThrow(/travaillée/);
+  const d=base();expect(()=>buildLeave(d,'2025-01-04',2,2,0,'2025-02-01')).toThrow(/travaillée/);
+  expect(()=>buildLeave(d,'2025-01-05',1,1,0,'2025-02-01')).toThrow(/jour travaillé/);
  });
  it('refuse une sauvegarde dont les allocations sont orphelines',()=>{
   const d=base();d.leaves.push(buildLeave(d,'2025-03-01',1,1,0,'2025-02-01'));
@@ -76,7 +77,7 @@ describe('mois effectivement travaillés',()=>{
  });
  it('protège les congés consommés si retirer un mois rend le solde insuffisant',()=>{
   const d=emptyData();d.startDate='2025-01-01';
-  d.leaves.push(buildLeave(d,'2025-04-01',7,0,7,'2025-03-31'));
+  d.leaves.push(buildLeave(d,'2025-04-02',7,0,7,'2025-03-31')); // 1 April 2025 = Aïd el-Fitr (3rd day)
   const changed={...d,excludedMonths:['2025-02']};
   expect(()=>validateBackup(changed,'2025-03-31')).toThrow(/allocations/);
   expect(balances(d,'2025-03-31').annual).toBe(0.5);

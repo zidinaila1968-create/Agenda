@@ -31,7 +31,6 @@ export function UpdateNotice({ updates, storage, variant, now = Date.now }: Prop
     if (variant !== 'banner' || !updates) return;
     const online = typeof navigator === 'undefined' || navigator.onLine !== false;
     if (online && checkDue(readUpdateState(storage()), now())) void check(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [updates, variant]);
 
   if (!updates) return variant === 'card' ? <p className="muted">Les mises à jour se téléchargent depuis la page des versions de l’application Android.</p> : null;

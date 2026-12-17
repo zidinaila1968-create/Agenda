@@ -119,12 +119,21 @@ final class Reminders {
         return count;
     }
 
+    /** Update the channel name shown in the Android settings after a language change (allowed by Android). */
+    static void renameChannel(Context c) {
+        NotificationManager manager = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null || manager.getNotificationChannel(CHANNEL) == null) return;
+        NotificationChannel channel = new NotificationChannel(CHANNEL, Lang.t(c, "Rappels"), NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setDescription(Lang.t(c, "Dimanches, jours fériés et congés qui expirent"));
+        manager.createNotificationChannel(channel);
+    }
+
     private static boolean notify(Context c, Item item) {
         NotificationManager manager = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null || !manager.areNotificationsEnabled()) return false;
         if (manager.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL, "Rappels", NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setDescription("Dimanches, jours fériés et congés qui expirent");
+            NotificationChannel channel = new NotificationChannel(CHANNEL, Lang.t(c, "Rappels"), NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription(Lang.t(c, "Dimanches, jours fériés et congés qui expirent"));
             manager.createNotificationChannel(channel);
         }
         Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());

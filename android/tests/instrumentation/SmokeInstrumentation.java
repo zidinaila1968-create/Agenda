@@ -7,6 +7,9 @@ import android.print.PrintJob;
 import android.print.PrintManager;
 import android.app.Application;
 import android.app.Instrumentation;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.service.notification.StatusBarNotification;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -36,7 +39,7 @@ public final class SmokeInstrumentation extends Instrumentation {
     @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
     @Override public void onStart() {
         Bundle result = new Bundle();
-        try { test(); result.putString("stream", "\nPASS: Android WebView, recreated JSON export, CSV, Excel, print job and Drive bridge\n"); finish(Activity.RESULT_OK, result); }
+        try { test(); result.putString("stream", "\nPASS: Android WebView, recreated JSON export, CSV, Excel, print job, Drive bridge and reminders\n"); finish(Activity.RESULT_OK, result); }
         catch (Throwable failure) { result.putString("stream", "\nFAIL: " + android.util.Log.getStackTraceString(failure) + "\n"); finish(Activity.RESULT_CANCELED, result); }
     }
     private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
@@ -156,6 +159,24 @@ public final class SmokeInstrumentation extends Instrumentation {
             js(current,"(function(){window.__bridgeSaved=window.__mesCongesNative;window.__bridgeResults={};window.__mesCongesNative={resolve:function(id,s,b,e){window.__bridgeResults[id]=[s,b,e];}};MesCongesAndroid.driveRequest('evil','GET','https://example.com/drive/v3/files?x','','');MesCongesAndroid.driveRequest('nc','GET','https://www.googleapis.com/drive/v3/files?spaces=appDataFolder','','');return true;})()");
             waitForJs(current,"!!(window.__bridgeResults.evil&&window.__bridgeResults.nc)","Drive bridge did not answer");
             check("true".equals(js(current,"window.__bridgeResults.evil[2].indexOf('auth:')===0&&window.__bridgeResults.nc[2]==='not-connected'")),"Drive bridge policy failed: "+js(current,"JSON.stringify(window.__bridgeResults)"));
+            js(current,"window.__mesCongesNative=window.__bridgeSaved;true;");
+            // Reminders: Android 11 needs no runtime permission; malformed lists are refused; a due reminder is shown by the alarm receiver.
+            check("\"granted\"".equals(js(current,"MesCongesAndroid.notificationStatus()")),"Notifications not allowed: "+js(current,"MesCongesAndroid.notificationStatus()"));
+            check("false".equals(js(current,"MesCongesAndroid.setReminders('[{\"key\":1}]')")),"Malformed reminders accepted");
+            check("true".equals(js(current,"(function(){var d=new Date(Date.now()-120000);function p(n){return (n<10?'0':'')+n;}return MesCongesAndroid.setReminders(JSON.stringify([{key:'smoke',date:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()),hour:d.getHours(),minute:d.getMinutes(),title:'Rappel de test',text:'Avez-vous travaillé ?'}]));})()")),"Reminders refused");
+            Context target=getTargetContext();
+            target.sendBroadcast(new Intent("tn.mesconges.app.REMIND").setClassName(target,"tn.mesconges.app.ReminderReceiver"));
+            NotificationManager notifications=(NotificationManager)target.getSystemService(Context.NOTIFICATION_SERVICE);
+            boolean shown=false;long until=SystemClock.uptimeMillis()+15000;
+            while(!shown&&SystemClock.uptimeMillis()<until){for(StatusBarNotification n:notifications.getActiveNotifications())if(n.getId()=="smoke".hashCode()&&"Rappel de test".equals(String.valueOf(n.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE))))shown=true;if(!shown)SystemClock.sleep(300);}
+            check(shown,"Reminder notification not shown");
+            notifications.cancelAll();
+            check("true".equals(js(current,"MesCongesAndroid.setReminders('[]')")),"Could not clear reminders");
+            // Holiday list bridge answers (network failures are reported, never thrown).
+            js(current,"(function(){window.__bridgeSaved=window.__mesCongesNative;window.__holiday=null;window.__mesCongesNative={resolve:function(id,s,b,e){if(id==='hol')window.__holiday=[s,e];}};MesCongesAndroid.fetchHolidays('hol');return true;})()");
+            long holidayDeadline=SystemClock.elapsedRealtime()+45000;
+            while(!"true".equals(js(current,"!!window.__holiday"))&&SystemClock.elapsedRealtime()<holidayDeadline)SystemClock.sleep(200);
+            check("true".equals(js(current,"!!window.__holiday")),"Holiday bridge did not answer");
             js(current,"window.__mesCongesNative=window.__bridgeSaved;true;");
         } finally {application.unregisterActivityLifecycleCallbacks(callback);}
     }

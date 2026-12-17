@@ -473,4 +473,28 @@ export const AR: Record<string, string> = {
 
   'Jour': 'اليوم', 'Mois': 'الشهر',
   'Ou avec le calendrier': 'أو من الرزنامة',
+
+  // Reminders and official holiday list
+  'Rappels sur le téléphone': 'التذكيرات على الهاتف',
+  'Rappels': 'التذكيرات',
+  'Les rappels sur le téléphone sont disponibles dans l’application Android.': 'التذكيرات على الهاتف متاحة في تطبيق Android.',
+  'Le téléphone vous prévient, même application fermée.': 'ينبّهك الهاتف حتى والتطبيق مغلق.',
+  'Notifications autorisées.': 'الإشعارات مسموح بها.',
+  'Les notifications sont désactivées pour cette application dans les réglages du téléphone.': 'الإشعارات معطّلة لهذا التطبيق في إعدادات الهاتف.',
+  'Autorisez les notifications pour recevoir les rappels.': 'اسمح بالإشعارات لتصلك التذكيرات.',
+  'Ouvrir les réglages du téléphone': 'فتح إعدادات الهاتف',
+  'Autoriser les notifications': 'السماح بالإشعارات',
+  'Dimanches et jours fériés non enregistrés : « Avez-vous travaillé ? » à 18 h': 'أيام الأحد والعطل غير المسجلة: «هل عملت؟» على الساعة 18',
+  'Congés qui vont expirer : 30 jours et 7 jours avant, à 9 h': 'العطل التي ستنتهي: قبل 30 يوماً و7 أيام، على الساعة 9',
+  'Ne perdez plus de jours.': 'لا تُضيّع أيامك بعد الآن.',
+  'Recevez un rappel le dimanche et les jours fériés, et avant qu’un solde n’expire.': 'استقبل تذكيراً يوم الأحد وأيام العطل، وقبل انتهاء أي رصيد.',
+  'Activer les rappels': 'تفعيل التذكيرات',
+  'Non merci': 'لا، شكراً',
+  '· date officielle': '· تاريخ رسمي',
+  'Les dates officielles annoncées sont téléchargées automatiquement quand le téléphone est connecté.': 'تُحمَّل التواريخ الرسمية المعلنة تلقائياً عند اتصال الهاتف بالإنترنت.',
+  'Dates officielles mises à jour automatiquement (liste du': 'التواريخ الرسمية محدَّثة تلقائياً (قائمة يوم',
+  ').': ').',
+  'Liste vérifiée.': 'تم التحقق من القائمة.',
+  'Vérification impossible : vérifiez la connexion Internet.': 'تعذّر التحقق: تحقق من اتصال الإنترنت.',
+  'Vérifier maintenant': 'تحقق الآن',
 };

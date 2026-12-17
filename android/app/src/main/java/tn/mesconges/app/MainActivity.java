@@ -6,7 +6,9 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.DialogInterface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.content.Context;
 import android.print.PrintManager;
 import android.webkit.JavascriptInterface;
@@ -33,6 +35,8 @@ public final class MainActivity extends Activity {
     private static final int PICK_FILE = 91;
     private static final int CREATE_BACKUP = 92;
     private static final int CHOOSE_ACCOUNT = 93;
+    private static final int NOTIFY_PERMISSION = 94;
+    private String pendingNotify;
     private GoogleDrive drive;
     private String pendingGoogle;
     private WebView view;
@@ -104,6 +108,15 @@ public final class MainActivity extends Activity {
         view.loadUrl("https://" + HOST + "/index.html");
     }
 
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != NOTIFY_PERMISSION || pendingNotify == null) return;
+        String id = pendingNotify;
+        pendingNotify = null;
+        reply.send(id, 200, Reminders.status(this), null);
+        Reminders.schedule(getApplicationContext());
+    }
+
     /** Deliver a native result to the page; a result for a destroyed WebView is dropped. */
     private final GoogleDrive.Reply reply = new GoogleDrive.Reply() {
         public void send(final String id, final int status, final String body, final String error) {
@@ -165,6 +178,34 @@ public final class MainActivity extends Activity {
             }
         }
         @JavascriptInterface public void checkUpdate(String id) { Updates.check(id, reply); }
+        @JavascriptInterface public void fetchHolidays(String id) { Updates.holidays(id, reply); }
+        @JavascriptInterface public String notificationStatus() { return Reminders.status(MainActivity.this); }
+        @JavascriptInterface public boolean setReminders(String json) { return Reminders.save(getApplicationContext(), json); }
+        @JavascriptInterface public void requestNotifications(final String id) {
+            runOnUiThread(new Runnable() { public void run() {
+                if (Build.VERSION.SDK_INT >= 33 && "ask".equals(Reminders.status(MainActivity.this))) {
+                    if (pendingNotify != null) reply.send(pendingNotify, 200, Reminders.status(MainActivity.this), null);
+                    pendingNotify = id;
+                    Reminders.markAsked(MainActivity.this);
+                    requestPermissions(new String[] { Reminders.POST }, NOTIFY_PERMISSION);
+                } else {
+                    reply.send(id, 200, Reminders.status(MainActivity.this), null);
+                }
+            }});
+        }
+        @JavascriptInterface public void openNotificationSettings() {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                } catch (Exception ex) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                    } catch (Exception ignored) {
+                        Toast.makeText(MainActivity.this, "Réglages indisponibles.", Toast.LENGTH_LONG).show();
+                    }
+                }
+            }});
+        }
         @JavascriptInterface public void openRelease(final String url) {
             if (!Updates.allowedPage(url)) return;
             runOnUiThread(new Runnable() { public void run() {

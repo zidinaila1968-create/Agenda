@@ -186,3 +186,8 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:#2f5a
 .simulator-result .sim-after.negative{background:#fdf0ee;border-color:#f1d2cc}.simulator-result .sim-after.negative b{color:#a3412f}
 .sim-warning{grid-column:1/-1;margin:2px 0 0;color:#7d5212;background:#fff6e6;border-radius:10px;padding:10px 12px;font-size:12px}
 @media(max-width:600px){.simulator-form{grid-template-columns:1fr}}
+.simulator-form>*,.simulator-form fieldset{min-width:0;min-inline-size:0}
+.simulator-result{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.date-selects>*{min-width:0;width:100%}
+fieldset.date-field>*{min-width:0;max-width:100%}
+@media(max-width:360px){.date-selects{grid-template-columns:1fr 1fr;grid-auto-flow:dense}.date-selects>:nth-child(2){grid-column:1/-1}.date-native{flex-wrap:wrap}.field .date-native input,.date-native input{flex:1 1 150px}}

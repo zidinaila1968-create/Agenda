@@ -1,4 +1,4 @@
-export type Work = { id: string; date: string; type: 'sunday' | 'holiday'; hours: 6 | 12; name?: string; note?: string };
+export type Work = { id: string; date: string; type: 'sunday' | 'holiday'; hours: 6 | 12; name?: string; note?: string; /** Rest days granted for a worked holiday, fixed when recorded: a later setting change never removes an earned credit. */ credit?: HolidayCredit };
 export type Shift = { month: string; count: number };
 export type AnnualOverride = { year: number; days: number; extended: boolean };
 export type OpeningCredit = { id: string; date: string; days: number; note: string };
@@ -52,7 +52,11 @@ export const isLeaveWorkday = (data: Data, date: string) => !isWeeklyRest(data, 
 /** End date of a leave of `days` working days (a final .5 is a half day) and the first working day after it. */
 export function leavePeriod(data: Data, start: string, days: number): { end: string; back: string; skipped: { date: string; reason: string }[] } {
   if (!dateValid(start)) throw Error('Saisissez une date de début valide.');
-  if (!isLeaveWorkday(data, start)) throw Error('La date de début doit être un jour travaillé (ni repos hebdomadaire ni jour férié).');
+  if (!isLeaveWorkday(data, start)) {
+    let next = addDays(start, 1);
+    for (let guard = 0; guard < 60 && !isLeaveWorkday(data, next); guard++) next = addDays(next, 1);
+    throw Error(`La date de début doit être un jour travaillé (ni repos hebdomadaire ni jour férié). Prochain jour travaillé : ${fmt(next)}.`);
+  }
   const whole = Math.ceil(days);
   const skipped: { date: string; reason: string }[] = [];
   let date = start, counted = 0;
@@ -77,6 +81,19 @@ export function leaveOn(data: Data, date: string): Leave | undefined {
   return l && (l.counting !== 'workdays' || isLeaveWorkday(data, date)) ? l : undefined;
 }
 const half = (n: number) => Number.isFinite(n) && Number.isInteger(n * 2);
+/** Number typed by the user: accepts « 1,5 », « 1.5 » and Arabic-Indic digits (« ١٫٥ »); empty text is not a number. */
+export function parseAmount(value: string | number): number {
+  if (typeof value === 'number') return value;
+  const text = value.trim()
+    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[,\u066B]/g, '.');
+  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+}
+/** Longest leave accepted in one entry (working days). */
+export const MAX_LEAVE_DAYS = 366;
+/** Nothing can be planned further ahead than this (protects against a mistyped year). */
+export const MAX_YEARS_AHEAD = 2;
 export const fmt = (date: string, options: Intl.DateTimeFormatOptions = {day:'2-digit', month:'short', year:'numeric'}) => new Intl.DateTimeFormat('fr-FR', {timeZone:'UTC', ...options}).format(new Date(date+'T00:00:00Z'));
 export const num = (n: number) => new Intl.NumberFormat('fr-FR', {maximumFractionDigits:1}).format(n);
 export const monthLabel = (month: string) => fmt(month+'-01', {month:'long', year:'numeric'});
@@ -168,8 +185,9 @@ export function credits(data: Data, asOf = today(), excludeLeaveId?: string): Cr
     const id = `work:${w.id}`; out.push({id, kind:'comp', earned:2, available:2-used(id), order:w.date, label:`Dimanche ${fmt(w.date)}`});
   }
   const perHoliday = holidayCredit(data);
-  if (perHoliday > 0) for (const w of data.work.filter(w => w.type === 'holiday' && w.date <= asOf && !shiftMonths.has(w.date.slice(0,7)))) {
-    const id = `work:${w.id}`; out.push({id, kind:'comp', earned:perHoliday, available:perHoliday-used(id), order:w.date, label:`${w.name || 'Jour férié'} ${fmt(w.date)}`});
+  for (const w of data.work.filter(w => w.type === 'holiday' && w.date <= asOf && !shiftMonths.has(w.date.slice(0,7)))) {
+    const earned = w.credit ?? perHoliday; if (earned <= 0) continue;
+    const id = `work:${w.id}`; out.push({id, kind:'comp', earned, available:earned-used(id), order:w.date, label:`${w.name || 'Jour férié'} ${fmt(w.date)}`});
   }
   for (const c of data.openings.filter(c => c.date <= asOf)) { const id=`opening:${c.id}`; out.push({id,kind:'comp',earned:c.days,available:c.days-used(id),order:c.date,label:c.note || `Solde initial · ${fmt(c.date)}`}); }
   let carry = 0;
@@ -210,20 +228,72 @@ export function needsWorkPrompt(data: Data, date: string): boolean {
   return !!holidayName(data, date) || (isSunday(date) && !data.shifts.some(s => s.month === date.slice(0, 7)));
 }
 export function availableCredits(data: Data, asOf = today(), excludeLeaveId?: string) { return credits(data,asOf,excludeLeaveId).filter(c => c.available > 0 && (!c.expiry || c.expiry >= asOf)).sort((a,b) => a.order.localeCompare(b.order) || a.id.localeCompare(b.id)); }
+/**
+ * Credits a leave starting on `start` may use: compensatory rest never expires; an annual right must still be valid on
+ * the first day of the leave (a past leave may use a right that has expired since, a future leave cannot use a right
+ * that will have expired). Annual rights expiring first come first.
+ */
+export function usableCredits(data: Data, start: string, asOf = today(), excludeLeaveId?: string) {
+  return credits(data,asOf,excludeLeaveId).filter(c => c.available > 0 && (!c.expiry || c.expiry >= start)).sort((a,b) => a.order.localeCompare(b.order) || a.id.localeCompare(b.id));
+}
+export function usableBalances(data: Data, start: string, asOf = today(), excludeLeaveId?: string) {
+  const list = usableCredits(data, start, asOf, excludeLeaveId);
+  return { comp: list.filter(c=>c.kind==='comp').reduce((s,c)=>s+c.available,0), annual: list.filter(c=>c.kind==='annual').reduce((s,c)=>s+c.available,0) };
+}
+/** Suggested split: annual rights first (they expire), compensatory rest last (it never expires). */
+export function suggestSplit(data: Data, start: string, days: number, asOf = today(), excludeLeaveId?: string) {
+  const b = usableBalances(data, start, asOf, excludeLeaveId);
+  const annual = Math.min(days, Math.floor(b.annual * 2) / 2);
+  return { annual, comp: days - annual };
+}
+/** A yearly right can be postponed once, by one year, before it expires. A postponed right cannot be postponed again. */
+export function extendAnnual(data: Data, year: number, asOf = today()): Data {
+  const c = credits(data, asOf).find(c => c.id === `annual:${year}`);
+  if (!c) throw Error(`Aucun droit annuel ${year} à prolonger.`);
+  if (c.extended) throw Error(`Le solde ${year} a déjà été prolongé une fois : une nouvelle prolongation n’est pas possible.`);
+  if (!c.expiry || c.expiry < asOf) throw Error(`Le solde ${year} a expiré le ${fmt(c.expiry ?? asOf)} : il ne peut plus être prolongé.`);
+  if (c.available <= 0) throw Error(`Le solde ${year} est entièrement utilisé.`);
+  return { ...data, annualExtensions: [...(data.annualExtensions ?? []), year] };
+}
+/**
+ * After a change of public holidays or of the work week, recompute the end of working-day leaves that are not over yet,
+ * so that holidays and rest days stay excluded (art. 118). A leave whose new period would conflict is left unchanged.
+ */
+export function reflowLeaves(data: Data, asOf = today()): { data: Data; changed: number; blocked: number } {
+  let changed = 0, blocked = 0; let leaves = data.leaves;
+  for (const l of data.leaves) {
+    if (l.counting !== 'workdays' || l.end < asOf) continue;
+    let end: string;
+    try { end = leavePeriod({ ...data, leaves }, l.start, l.days).end; } catch { blocked++; continue; }
+    if (end === l.end) continue;
+    const others = leaves.filter(x => x.id !== l.id);
+    if (others.some(x => x.start <= end && l.start <= x.end) || data.work.some(w => w.date >= l.start && w.date <= end)) { blocked++; continue; }
+    leaves = leaves.map(x => x.id === l.id ? { ...x, end } : x); changed++;
+  }
+  return { data: changed ? { ...data, leaves } : data, changed, blocked };
+}
+/** Before changing the worked-holiday setting, fix the credit of the holidays already recorded (earned rest is kept). */
+export function changeHolidayCredit(data: Data, value: HolidayCredit): Data {
+  const current = holidayCredit(data);
+  return { ...data, holidayCredit: value, work: data.work.map(w => w.type === 'holiday' && w.credit === undefined ? { ...w, credit: current } : w) };
+}
 export function balances(data: Data, asOf = today()) { const list=availableCredits(data,asOf); return { comp:list.filter(c=>c.kind==='comp').reduce((s,c)=>s+c.available,0), annual:list.filter(c=>c.kind==='annual').reduce((s,c)=>s+c.available,0) }; }
 export function buildLeave(data: Data, start: string, days: number, comp: number, annual: number, asOf = today(), excludeLeaveId?: string, type: LeaveType = 'paid', note = ''): Leave {
   if (!dateValid(start) || !half(days) || days < 0.5 || days > 3660) throw Error('Saisissez une date valide et un nombre de jours (demi-journées acceptées).');
   if (!LEAVE_TYPES.includes(type)) throw Error('Type de congé inconnu.');
+  if (days > MAX_LEAVE_DAYS) throw Error(`Un congé ne peut pas dépasser ${MAX_LEAVE_DAYS} jours ouvrables. Enregistrez une longue absence en plusieurs congés.`);
+  if (data.startDate && start < data.startDate) throw Error('Ce congé commence avant votre date de début d’activité. Vérifiez la date (ou corrigez la date de début dans Paramètres).');
+  if (start > addDays(asOf, 366 * MAX_YEARS_AHEAD)) throw Error('Cette date est trop éloignée : vérifiez l’année.');
   if (type !== 'paid') { comp = 0; annual = 0; }
   else if (!half(comp) || !half(annual) || comp < 0 || annual < 0 || comp+annual!==days) throw Error('La répartition doit correspondre au nombre de jours demandé.');
   const { end } = leavePeriod(data, start, days);
   if (data.leaves.some(l=>l.id!==excludeLeaveId && l.start<=end && start<=l.end)) throw Error('Cette période chevauche un congé existant.');
   if (data.work.some(w => w.date >= start && w.date <= end)) throw Error('Cette période contient une journée travaillée déjà enregistrée.');
-  const list=availableCredits(data,asOf,excludeLeaveId); const allocations: Allocation[]=[];
+  const list=usableCredits(data,start,asOf,excludeLeaveId); const allocations: Allocation[]=[];
   for (const [kind,count] of [['comp',comp],['annual',annual]] as const) {
     let left=count;
     for (const c of list.filter(c=>c.kind===kind)) { const amount=Math.min(left,c.available); if(amount>0){allocations.push({creditId:c.id,amount,label:c.label,kind});left-=amount;} if(left<=0)break; }
-    if(left>0.00001) throw Error(`Solde ${kind==='comp'?'compensatoire':'annuel'} insuffisant.`);
+    if(left>0.00001) { const have=count-left; throw Error(kind==='comp' ? `Solde compensatoire insuffisant : ${num(have)} j disponible${have>1?'s':''}, ${num(count)} j demandé${count>1?'s':''}.` : `Solde annuel insuffisant : ${num(have)} j disponible${have>1?'s':''} à cette date, ${num(count)} j demandé${count>1?'s':''}. Un droit annuel doit être encore valable le premier jour du congé.`); }
   }
   const leave: Leave = {id:excludeLeaveId ?? uid(),start,end,days,comp,annual,allocations,counting:'workdays'};
   if (type !== 'paid') leave.type = type;
@@ -250,7 +320,7 @@ export function isData(v: unknown): v is Data {
   const ids = (items: {id:string}[]) => items.every(i=>i && typeof i.id==='string' && !!i.id) && new Set(items.map(i=>i.id)).size===items.length;
   try {
     return ids(d.work) && ids(d.holidays) && ids(d.openings) && ids(d.leaves)
-      && d.work.every(w=>dateValid(w.date) && ['sunday','holiday'].includes(w.type) && [6,12].includes(w.hours) && (w.name===undefined || typeof w.name==='string') && (w.note===undefined || typeof w.note==='string'))
+      && d.work.every(w=>dateValid(w.date) && ['sunday','holiday'].includes(w.type) && [6,12].includes(w.hours) && (w.name===undefined || typeof w.name==='string') && (w.note===undefined || typeof w.note==='string') && (w.credit===undefined || (w.type==='holiday' && [0,1,2].includes(w.credit))))
       && new Set(d.work.map(w=>w.date)).size===d.work.length
       && d.shifts.every(s=>/^\d{4}-(0[1-9]|1[0-2])$/.test(s.month) && Number.isInteger(s.count) && s.count>=0 && s.count<=15)
       && new Set(d.shifts.map(s=>s.month)).size===d.shifts.length

@@ -47,6 +47,15 @@ Inclus :
 
 Pendant une session ouverte, la date et les soldes se réactualisent au retour au premier plan ou au plus tard après une minute pendant que l'application s'exécute (les navigateurs peuvent suspendre les minuteries en arrière-plan). Les états et les soldes sont calculés à partir des mouvements ; les consommations conservent leurs références aux sources. Une réservation consomme les droits déjà disponibles à la date de confirmation. Les congés dont les périodes se chevauchent sont refusés.
 
+## Nouveautés 0.16.1 — erreurs de saisie
+
+- **Prolongation unique** : un solde annuel peut être prolongé une seule fois, d’une année (jusqu’au 31/12 de l’année + 2), avant son expiration. Une deuxième prolongation est refusée avec un message clair, y compris pour un solde saisi manuellement comme « déjà prolongé » ; la case ne peut plus être décochée. Les jours d’ancienneté suivent la prolongation de leur année.
+- **Les jours compensatoires n’expirent jamais** (dimanches, jours fériés, shifts, soldes initiaux) : c’est indiqué dans l’application et vérifié par des tests.
+- **Nombres** : « 1,5 », « 1.5 » et les chiffres arabes (« ١٫٥ ») sont acceptés ; un champ vide affiche une erreur au lieu de compter 0.
+- **Congés** : un droit annuel doit être encore valable le premier jour du congé (un congé futur ne peut plus consommer un droit qui aura expiré) ; les messages de solde insuffisant indiquent le disponible et le demandé ; un début un dimanche ou un jour férié propose le prochain jour travaillé ; refus des dates antérieures au début d’activité, trop lointaines (plus de 2 ans) ou d’un congé de plus de 366 jours. La répartition proposée utilise d’abord les jours annuels (qui expirent), puis le repos compensatoire.
+- **Réglages** : changer la semaine de travail, ajouter ou masquer un jour férié recalcule la fin des congés à venir (les congés passés ne changent pas) ; changer la règle des jours fériés travaillés conserve les repos déjà acquis. La date de début d’activité ne peut pas être postérieure à un congé ou une journée déjà enregistrés. Un jour férié ajouté à une date déjà fériée demande confirmation.
+- **Protection de la saisie** : fermer un formulaire commencé (retour, Échap, toucher en dehors) demande confirmation ; un double appui n’enregistre qu’une fois ; textes limités en longueur ; un message n’en efface plus un autre trop tôt.
+
 ## Nouveautés 0.16
 
 - **Congés en jours ouvrables** (Code du travail, art. 118) : le repos hebdomadaire et les jours fériés compris dans un congé ne sont plus déduits ; la date de fin et la date de reprise sont calculées. Semaine de travail du lundi au samedi (par défaut) ou du lundi au vendredi. Demi-journées acceptées. Les congés déjà enregistrés gardent leur ancien calcul.

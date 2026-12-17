@@ -191,3 +191,4 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:#2f5a
 .date-selects>*{min-width:0;width:100%}
 fieldset.date-field>*{min-width:0;max-width:100%}
 @media(max-width:360px){.date-selects{grid-template-columns:1fr 1fr;grid-auto-flow:dense}.date-selects>:nth-child(2){grid-column:1/-1}.date-native{flex-wrap:wrap}.field .date-native input,.date-native input{flex:1 1 150px}}
+.rule-note{font-size:11px;color:#8c6843;background:#fff7eb;border:1px solid #f3e8d9;border-radius:8px;padding:8px 10px;margin:8px 0 0;line-height:1.5}

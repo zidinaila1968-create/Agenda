@@ -30,6 +30,7 @@ export function makeReport(data:Data, year:number, asOf:string):Report {
 /** RFC-style quoted CSV; text fields cannot execute spreadsheet formulas. */
 function cell(value:string|number):string {
   let s=String(value);
+  // eslint-disable-next-line no-control-regex -- strips control characters on purpose
   if(typeof value==='string' && /^[\s\u0000-\u001f]*[=+\-@]/u.test(s)) s="'"+s;
   return '"'+s.replace(/"/g,'""')+'"';
 }

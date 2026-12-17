@@ -1,0 +1,4 @@
+/* Hand-tuned dark theme details (appended to the generated dark.css). */
+html[data-theme=dark] input,html[data-theme=dark] select,html[data-theme=dark] textarea{background:#18221c;color:#e5ece6;border-color:#34443a}
+html[data-theme=dark] input::placeholder{color:#8fa194}
+html[data-theme=dark] img{filter:none}

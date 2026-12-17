@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {emptyData} from './domain';
-import {MAX_RESTORE_POINTS,RESTORE_POINTS_KEY,STORAGE_KEY,readRestorePoints,removeRestorePoint,restoreWithSafetyCopy} from './storage';
+import {MAX_RESTORE_POINTS,RESTORE_POINTS_KEY,STORAGE_KEY,readRestorePoints,restoreWithSafetyCopy} from './storage';
 
 function memory(initial:Record<string,string>={}){
  const values=new Map(Object.entries(initial));

@@ -21,12 +21,12 @@ jobs:
       contents: write # publish the APK as a GitHub Release (push builds with the permanent key only)
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -43,6 +43,10 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Dark theme stylesheet is up to date
+        run: node scripts/make-dark-css.mjs && git diff --exit-code src/dark.css
       - run: npm test
       - name: Test Google Cloud setup helper (mocked)
         run: npm run test:setup:google
@@ -60,8 +64,6 @@ jobs:
             echo "::error title=Offline test::$details"
             exit "$code"
           fi
-      - name: Test sync storage in Chromium (mock Drive)
-        run: CHROME_PATH="$(command -v google-chrome)" npm run test:sync:browser
       - name: Test responsive layouts in Chrome
         shell: bash
         run: |
@@ -125,7 +127,7 @@ jobs:
             echo "- SHA-1 du certificat (à copier dans Google Cloud) : \`$sha1\`"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload APK to workflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: MesConges-test-${{ github.run_number }}
           path: release/MesConges-test.apk

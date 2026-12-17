@@ -7,6 +7,7 @@ type Cell = string | number;
 
 function xml(value:string):string {
   // XML 1.0 cannot represent these characters. Fail explicitly instead of silently altering data.
+// eslint-disable-next-line no-control-regex -- characters forbidden in XML 1.0
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(value) || /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(value) || value.length > 32767)
     throw Error('Une valeur contient des caractères incompatibles avec Excel ou dépasse 32 767 caractères.');
   return value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

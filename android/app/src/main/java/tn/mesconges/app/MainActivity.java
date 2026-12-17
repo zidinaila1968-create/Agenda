@@ -10,6 +10,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.content.Context;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.view.View;
+import android.view.Window;
 import android.print.PrintManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -36,6 +40,13 @@ public final class MainActivity extends Activity {
     private static final int CREATE_BACKUP = 92;
     private static final int CHOOSE_ACCOUNT = 93;
     private static final int NOTIFY_PERMISSION = 94;
+    private static final int UNLOCK = 95;
+    /** The lock comes back after one minute in the background. */
+    private static final long LOCK_AFTER_MS = 60_000L;
+    private boolean unlocked = false;
+    private boolean challenging = false;
+    private boolean internalLaunch = false;
+    private long stoppedAt = 0L;
     private String pendingNotify;
     private GoogleDrive drive;
     private String pendingGoogle;
@@ -61,6 +72,7 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(true); // required for the Android document picker
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         view.addJavascriptInterface(new BackupBridge(), "MesCongesAndroid");
+        applyBars((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
         view.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView webView, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -156,6 +168,15 @@ public final class MainActivity extends Activity {
             }
         }
         @JavascriptInterface public String googleAccount() { return drive.account(); }
+        @JavascriptInterface public boolean nightMode() {
+            return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        }
+        @JavascriptInterface public void setTheme(final boolean dark) {
+            runOnUiThread(new Runnable() { public void run() { applyBars(dark); } });
+        }
+        @JavascriptInterface public void setWidget(String json) { BalanceWidget.save(getApplicationContext(), json); }
+        @JavascriptInterface public String appLockStatus() { return AppLock.status(MainActivity.this); }
+        @JavascriptInterface public boolean setAppLock(boolean enabled) { return AppLock.set(MainActivity.this, enabled); }
         @JavascriptInterface public void setLanguage(String lang) { Lang.set(getApplicationContext(), lang); Reminders.renameChannel(getApplicationContext()); }
         @JavascriptInterface public void connectGoogle(final String id) {
             runOnUiThread(new Runnable() { public void run() {
@@ -260,6 +281,13 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        internalLaunch = false;
+        if (requestCode == UNLOCK) {
+            challenging = false;
+            if (resultCode == RESULT_OK) { unlocked = true; view.setVisibility(View.VISIBLE); }
+            else finish();
+            return;
+        }
         if (requestCode == CHOOSE_ACCOUNT) {
             String id = pendingGoogle == null ? "" : pendingGoogle;
             pendingGoogle = null;
@@ -311,6 +339,45 @@ public final class MainActivity extends Activity {
             view = null;
         }
         super.onDestroy();
+    }
+
+    /** Pickers and account choosers opened by the app itself do not re-lock it. */
+    @Override public void startActivityForResult(Intent intent, int requestCode) {
+        if (requestCode != UNLOCK) internalLaunch = true;
+        super.startActivityForResult(intent, requestCode);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (challenging) return;
+        boolean expired = stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > LOCK_AFTER_MS;
+        if (unlocked && !expired) return;
+        Intent challenge = AppLock.challenge(this);
+        if (challenge == null) { unlocked = true; view.setVisibility(View.VISIBLE); return; }
+        unlocked = false;
+        challenging = true;
+        view.setVisibility(View.INVISIBLE);
+        try { startActivityForResult(challenge, UNLOCK); }
+        catch (RuntimeException e) { challenging = false; unlocked = true; view.setVisibility(View.VISIBLE); }
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        stoppedAt = internalLaunch || challenging || isChangingConfigurations() ? 0L : System.currentTimeMillis();
+    }
+
+    /** Status and navigation bar colours that match the light or dark theme of the page. */
+    private void applyBars(boolean dark) {
+        Window window = getWindow();
+        int color = dark ? Color.parseColor("#111814") : Color.parseColor("#F8F9F6");
+        window.setStatusBarColor(color);
+        window.setNavigationBarColor(color);
+        View decor = window.getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        if (dark) flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        decor.setSystemUiVisibility(flags);
+        if (view != null) view.setBackgroundColor(color);
     }
 
     /** Back closes the open dialog or menu, then returns to the dashboard, then leaves the app. */

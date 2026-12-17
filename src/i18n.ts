@@ -60,6 +60,7 @@ const RULES: Rule[] = [
   [/^(.+) : (jour|mois|année)$/, m => `${translate(m[1])}: ${({ jour: 'اليوم', mois: 'الشهر', année: 'السنة' } as Record<string, string>)[m[2]]}`],
   [/^Nouvelle version disponible : (.+)\.$/, m => `نسخة جديدة متاحة: ${m[1]}.`],
   [/^(.+) \(build (.+)\)$/, m => `${m[1]} (إصدار ${m[2]})`],
+  [/^(\d+(?:[.,]\d+)?) heures travaillées$/, m => `${m[1]} ساعات عمل`],
 ];
 
 /** Translate one displayed string to Arabic; unknown text is returned unchanged. */

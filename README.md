@@ -115,3 +115,9 @@ Pour les pull requests, une clé temporaire est toujours utilisée et rien n'est
 Avant d'importer une sauvegarde JSON ou de restaurer une copie locale, l'application conserve la valeur précédente dans une copie locale sur le même appareil, y compris si les données étaient illisibles. Si cette copie ne peut pas être enregistrée (quota, registre illisible ou limite de cinq copies), la restauration est refusée avant le remplacement. Les copies peuvent être exportées, restaurées ou supprimées explicitement dans les paramètres ; si les données principales sont illisibles, elles sont aussi accessibles sur l'écran de récupération. La restauration d'une copie conserve à son tour la valeur précédente si possible. Un registre endommagé peut être exporté pour récupération manuelle.
 
 **Limites :** ces copies locales ne survivent pas forcément à l'effacement des données du navigateur ou à la désinstallation Android ; elles ne sont ni synchronisées ni une sauvegarde indépendante. Exportez régulièrement des fichiers JSON hors de l'appareil. Le stockage local ne permet pas une comparaison-écriture atomique avec les anciennes versions ou des programmes qui ignorent le verrou ; fermez les autres versions avant de restaurer.
+
+## Auteur
+
+Conçue et développée avec amour par **Nader** — صُنع بحبّ بيد نادر.
+
+© 2026 Nader. Tous droits réservés.

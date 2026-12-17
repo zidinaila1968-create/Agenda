@@ -746,6 +746,11 @@ html[data-theme=dark] .sim-warning {
     color: #e9dbc6;
     background: #242017
 }
+html[data-theme=dark] .rule-note {
+    color: #dbc7b3;
+    background: #231e16;
+    border: 1px solid #4f4230
+}
 /* Hand-tuned dark theme details (appended to the generated dark.css). */
 html[data-theme=dark] input,html[data-theme=dark] select,html[data-theme=dark] textarea{background:#18221c;color:#e5ece6;border-color:#34443a}
 html[data-theme=dark] input::placeholder{color:#8fa194}

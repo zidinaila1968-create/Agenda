@@ -497,4 +497,14 @@ export const AR: Record<string, string> = {
   'Liste vérifiée.': 'تم التحقق من القائمة.',
   'Vérification impossible : vérifiez la connexion Internet.': 'تعذّر التحقق: تحقق من اتصال الإنترنت.',
   'Vérifier maintenant': 'تحقق الآن',
+  // Author credit and worked holidays
+  'Fait avec amour': 'صُنع بحبّ',
+  'par': 'بيد',
+  'Nader': 'نادر',
+  '© 2026 Nader · Tous droits réservés.': '© 2026 نادر · جميع الحقوق محفوظة.',
+  'À PROPOS': 'حول التطبيق',
+  'Conçue et développée par Nader pour suivre simplement vos congés, vos jours fériés et vos repos compensatoires.': 'صمّمه وطوّره نادر لمتابعة عطلك وأيام العطل الرسمية وأيام الراحة التعويضية بكل بساطة.',
+  'Vos données restent sur votre téléphone': 'بياناتك تبقى على هاتفك',
+  'Sans publicité': 'بدون إعلانات',
+  'TRAVAILLÉ': 'مشتغل',
 };

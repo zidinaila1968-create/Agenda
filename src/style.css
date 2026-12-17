@@ -102,3 +102,31 @@ fieldset.date-field{border:0;padding:0;min-width:0}
 .reminder-invite p{margin:0 0 12px}
 .holiday-sync{align-items:center;flex-wrap:wrap}
 .holiday-sync span{flex:1;min-width:200px}
+/* Author credit — "Fait avec amour par Nader" */
+.made-with-love{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;margin:0;font-size:11px;font-weight:600;color:#8c9a90;letter-spacing:.1px}
+.love-heart{color:#e2677f;flex-shrink:0;animation:love-beat 1.8s ease-in-out infinite;filter:drop-shadow(0 2px 4px #e2677f55)}
+.author-name{font-family:'Playfair Display',Georgia,serif;font-size:15px;font-weight:700;letter-spacing:.2px;background:linear-gradient(100deg,#2d493a 10%,#7faa7e 55%,#d3a375 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
+@keyframes love-beat{0%,60%,100%{transform:scale(1)}15%{transform:scale(1.25)}30%{transform:scale(.95)}45%{transform:scale(1.15)}}
+.side-signature{display:flex;width:100%;background:linear-gradient(135deg,#fbf3ea,#eef5e9);border:1px solid #f1e8dc;border-radius:999px;padding:8px 12px;margin:0 0 18px}
+.app-signature{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:42px;padding:22px 0 6px;position:relative;text-align:center}
+.app-signature::before{content:'';position:absolute;top:0;left:50%;width:min(320px,70%);height:1px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#d9e4d6,#ead7c2,#d9e4d6,transparent)}
+.app-signature small{font-size:10px;color:#adb8af;letter-spacing:.3px}
+.about-card{position:relative;overflow:hidden;display:flex;gap:20px;align-items:flex-start;margin-top:20px;padding:28px 26px;border-radius:18px;color:#eef5ea;background:radial-gradient(120% 140% at 100% 0%,#4d7460 0%,#2d493a 45%,#1d3328 100%);box-shadow:0 18px 45px #1c33282e}
+.about-glow{position:absolute;width:260px;height:260px;right:-90px;bottom:-120px;border-radius:50%;background:radial-gradient(circle,#d3a37555,transparent 70%);pointer-events:none}
+.about-mark{flex-shrink:0;width:58px;height:58px;display:grid;place-items:center;border-radius:18px;color:#ffd2d9;background:linear-gradient(145deg,#ffffff2e,#ffffff0d);border:1px solid #ffffff30;backdrop-filter:blur(6px);box-shadow:inset 0 1px 0 #ffffff33}
+.about-mark svg{animation:love-beat 1.8s ease-in-out infinite}
+.about-body{position:relative;min-width:0}
+.about-eyebrow{font-size:9px;letter-spacing:1.6px;font-weight:700;color:#b9d4b6}
+.about-card h2{font-family:'Playfair Display',Georgia,serif;font-size:28px;letter-spacing:-.8px;margin:8px 0 8px;color:#fff}
+.about-card h2 span{color:#e0b07d}
+.about-card p{font-size:12px;line-height:1.7;color:#cfe0cc;margin:0 0 14px;max-width:560px}
+.about-chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px}
+.about-chips span{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:600;color:#e7f1e3;background:#ffffff14;border:1px solid #ffffff22;border-radius:999px;padding:6px 10px}
+.made-with-love.on-dark{justify-content:flex-start;color:#d7e6d3;font-size:12px}
+.made-with-love.on-dark .love-heart{color:#ff8fa3}
+.made-with-love.on-dark .author-name{font-size:18px;background:linear-gradient(100deg,#fff6e8 0%,#f3d3a6 45%,#e0a96f 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.about-copyright{display:block;margin-top:8px;font-size:10px;color:#9fbb9d;letter-spacing:.3px}
+.worked-badge{display:inline-flex;align-items:center;gap:4px;background:#e3f1df;color:#3f7449;border:1px solid #cfe5c9}
+@media(max-width:480px){.about-card{flex-direction:column;padding:22px 18px;gap:14px}.about-card h2{font-size:24px}}
+@media (prefers-reduced-motion:reduce){.love-heart,.about-mark svg{animation:none}}
+@media print{.side-signature{display:none}.app-signature{margin-top:24px}.love-heart{animation:none}}
